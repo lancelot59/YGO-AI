@@ -16,8 +16,12 @@ REWARD_BY_OUTCOME: dict[Outcome, float] = {
     "draw": 1.0,
 }
 
-# Deus Machinex
+# Deus Machinex and Oracle King d'Arc
 MACHINEX_CARD_ID = "46593546"
+ORACLE_KING_DARC_CARD_ID = "79559912"
+
+# Reward for successfully summoning Oracle King d'Arc from the Extra Deck.
+ORACLE_KING_DARC_SUMMON_REWARD = 0.30
 
 # Machinex location penalties
 MACHINEX_TO_GY_REWARD = -1.0
@@ -213,6 +217,7 @@ def transition_reward(
     current_locations = card_location_counts(current_observation)
 
     events = {
+        "oracle_king_darc_summons": 0,
         "machinex_to_gy": 0,
         "machinex_banished": 0,
         "attacks_weaker": 0,
@@ -221,6 +226,15 @@ def transition_reward(
         "zero_atk_attacks": 0,
         "equal_stat_attacks": 0,
     }
+
+    # Reward a successful Oracle King d'Arc summon from the Extra Deck.
+    events["oracle_king_darc_summons"] = _count_location_transition(
+        previous_locations,
+        current_locations,
+        ORACLE_KING_DARC_CARD_ID,
+        "Extra Deck",
+        "Main Monster Zone",
+    )
 
     # Count Machinex entering the Graveyard.
     events["machinex_to_gy"] = max(
@@ -237,7 +251,9 @@ def transition_reward(
     )
 
     reward = (
-        events["machinex_to_gy"] * MACHINEX_TO_GY_REWARD
+        events["oracle_king_darc_summons"]
+        * ORACLE_KING_DARC_SUMMON_REWARD
+        + events["machinex_to_gy"] * MACHINEX_TO_GY_REWARD
         + events["machinex_banished"] * MACHINEX_BANISHED_REWARD
     )
 
