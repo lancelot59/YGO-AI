@@ -1,0 +1,269 @@
+"""Evaluate a saved PPO policy against the built-in opponent bot."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from dataclasses import asdict
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch.distributions import Categorical
+
+from .policy import ActionScoringPolicy, PolicyObservation
+
+
+def _info_int(info, key):
+    if key not in info:
+        return None
+    value = np.asarray(info[key])
+    return int(value.reshape(-1)[0]) if value.size else None
+
+
+def _trace_snapshot(observation):
+    """Return a JSON-safe snapshot of the information available to the policy."""
+    from ygoenv.decoding import decode_cards, decode_actions
+
+    cards_raw = np.asarray(observation["cards_"])
+    actions_raw = np.asarray(observation["actions_"])
+    history_raw = np.asarray(observation["h_actions_"])
+    global_raw = np.asarray(observation["global_"])
+
+    if cards_raw.ndim == 3:
+        cards_raw = cards_raw[0]
+    if actions_raw.ndim == 3:
+        actions_raw = actions_raw[0]
+    if history_raw.ndim == 3:
+        history_raw = history_raw[0]
+    if global_raw.ndim == 2:
+        global_raw = global_raw[0]
+
+    decoded_cards = decode_cards(cards_raw)
+    decoded_actions = decode_actions(actions_raw)
+    valid_slots = np.flatnonzero(np.any(actions_raw != 0, axis=-1))
+
+    legal_actions = []
+    for slot, record in zip(valid_slots, decoded_actions):
+        legal_actions.append({
+            "slot": int(slot),
+            "decoded": asdict(record),
+            "raw": actions_raw[int(slot)].astype(int).tolist(),
+        })
+
+    # Match the policy's history visibility exactly: historical card IDs are
+    # masked because the hidden-target history path has not been fully audited.
+    visible_history = history_raw.copy()
+    if visible_history.ndim == 2 and visible_history.shape[-1] >= 3:
+        visible_history[:, 1:3] = 0
+    nonempty_history = visible_history[np.any(visible_history != 0, axis=-1)]
+
+    return {
+        "cards": [asdict(record) for record in decoded_cards],
+        "global_raw": global_raw.astype(int).tolist(),
+        "legal_actions": legal_actions,
+        "history_policy_visible_raw": nonempty_history.astype(int).tolist(),
+    }
+
+
+def _trace_policy_decision(model, state, device, deterministic):
+    """Select an action and expose probabilities without changing the policy."""
+    tensors = state.as_tensors(device)
+    with torch.no_grad():
+        logits, value = model(**tensors)
+        distribution = Categorical(logits=logits)
+        action_tensor = (
+            logits.argmax(dim=-1)
+            if deterministic
+            else distribution.sample()
+        )
+        action = int(action_tensor.item())
+        probabilities = distribution.probs[0].cpu().numpy()
+        log_probability = float(distribution.log_prob(action_tensor).item())
+        value_estimate = float(value.item())
+
+    legal_slots = np.flatnonzero(state.action_mask)
+    return action, {
+        "selected_slot": action,
+        "selected_log_probability": log_probability,
+        "selected_probability": float(probabilities[action]),
+        "value_estimate": value_estimate,
+        "legal_action_probabilities": [
+            {"slot": int(slot), "probability": float(probabilities[slot])}
+            for slot in legal_slots
+        ],
+    }
+
+
+def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
+             device="cpu", deterministic=False, ai_player=0, max_decisions=2000,
+             trace_dir=None):
+    from ygoenv import GameMode, OpponentMode, YGOEnv
+
+    if games <= 0:
+        raise ValueError("games must be positive")
+    device = torch.device(device)
+    payload = torch.load(checkpoint, map_location=device, weights_only=False)
+    model = ActionScoringPolicy(**payload.get("model_shapes", {})).to(device)
+    model.load_state_dict(payload["model_state_dict"])
+    model.eval()
+
+    env = YGOEnv(
+        mode=GameMode.PLAY_VS_OPPONENT,
+        deck=deck,
+        num_envs=1,
+        opponent_deck=opponent_deck,
+        opponent_mode=OpponentMode.BOT,
+        ai_player=ai_player,
+        seed_mode="full_det",
+        base_seed=seed_start,
+        obs_format="raw",
+        reward_mode="duel",
+        episode_done_mode="duel",
+        oppo_info=False,
+    )
+    outcomes = Counter()
+    decisions = []
+    records = []
+    observation = env.obs
+    try:
+        for game_idx in range(games):
+            seed = seed_start + game_idx
+            if game_idx:
+                observation = env.reset(seed=seed)
+            done = False
+            count = 0
+            info = {}
+            trace_steps = [] if trace_dir is not None else None
+            while count < max_decisions:
+                state = PolicyObservation.from_raw(observation)
+                if trace_steps is not None:
+                    before = _trace_snapshot(observation)
+                    action, policy_trace = _trace_policy_decision(
+                        model, state, device, deterministic
+                    )
+                else:
+                    action = model.act(state, device, deterministic=deterministic)[0]
+                observation, _, terminated, truncated, infos = env.step(
+                    np.asarray([action], dtype=np.int32)
+                )
+                count += 1
+                info = infos[0] if infos else {}
+                is_terminated = bool(terminated[0])
+                is_truncated = bool(truncated[0])
+                if trace_steps is not None:
+                    trace_steps.append({
+                        "decision": count,
+                        "before": before,
+                        "policy": policy_trace,
+                        "after": _trace_snapshot(observation),
+                        "terminated": is_terminated,
+                        "truncated": is_truncated,
+                    })
+                if is_terminated or is_truncated:
+                    done = True
+                    break
+            winner = _info_int(info, "winner") if done else None
+            if not done:
+                outcome = "incomplete"
+            elif winner == ai_player:
+                outcome = "win"
+            elif winner == 1 - ai_player:
+                outcome = "loss"
+            else:
+                outcome = "unknown"
+            outcomes[outcome] += 1
+            decisions.append(count)
+            records.append({
+                "seed": seed,
+                "outcome": outcome,
+                "winner_player": winner,
+                "decisions": count,
+                "win_reason": _info_int(info, "win_reason") if done else None,
+            })
+            if trace_steps is not None:
+                trace_path = Path(trace_dir)
+                trace_path.mkdir(parents=True, exist_ok=True)
+                trace_record = {
+                    "checkpoint": str(checkpoint),
+                    "deck": deck,
+                    "opponent_deck": opponent_deck,
+                    "seed": seed,
+                    "ai_player": ai_player,
+                    "deterministic": deterministic,
+                    "outcome": outcome,
+                    "winner_player": winner,
+                    "win_reason": _info_int(info, "win_reason") if done else None,
+                    "decisions": count,
+                    "steps": trace_steps,
+                }
+                (trace_path / f"game_{seed}.json").write_text(
+                    json.dumps(trace_record, indent=2), encoding="utf-8"
+                )
+    finally:
+        env.close()
+
+    resolved = outcomes["win"] + outcomes["loss"] + outcomes["draw"]
+    return {
+        "checkpoint": str(checkpoint),
+        "deck": deck,
+        "opponent_deck": opponent_deck,
+        "games_requested": games,
+        "games_completed": games - outcomes["incomplete"],
+        "wins": outcomes["win"],
+        "losses": outcomes["loss"],
+        "draws": outcomes["draw"],
+        "unknown": outcomes["unknown"],
+        "incomplete": outcomes["incomplete"],
+        "win_rate": outcomes["win"] / resolved if resolved else None,
+        "average_decisions": float(np.mean(decisions)) if decisions else 0.0,
+        "deterministic": deterministic,
+        "games": records,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Evaluate a trained PPO policy")
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--deck", default="tear")
+    parser.add_argument("--opponent-deck", default="garnet")
+    parser.add_argument("--games", type=int, default=100)
+    parser.add_argument("--seed-start", type=int, default=50000)
+    parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
+    parser.add_argument("--deterministic", action="store_true")
+    parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
+    parser.add_argument("--max-decisions", type=int, default=2000)
+    parser.add_argument("--output")
+    parser.add_argument(
+        "--trace-dir",
+        help="optional directory for per-game decision traces (large JSON files)",
+    )
+    parser.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="save aggregate results without individual game records",
+    )
+    args = parser.parse_args()
+    result = evaluate(
+        args.checkpoint, args.deck, args.opponent_deck,
+        games=args.games, seed_start=args.seed_start, device=args.device,
+        deterministic=args.deterministic, ai_player=args.ai_player,
+        max_decisions=args.max_decisions, trace_dir=args.trace_dir,
+    )
+    summary = dict(result)
+    summary.pop("games")
+
+    if args.output:
+        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+        output_result = summary if args.summary_only else result
+        Path(args.output).write_text(
+            json.dumps(output_result, indent=2),
+            encoding="utf-8",
+        )
+
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

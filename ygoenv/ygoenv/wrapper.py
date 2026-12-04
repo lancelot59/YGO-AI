@@ -94,6 +94,7 @@ class YGOEnv:
         opening_hand: Optional[Sequence[int | str]] = None,
         reward_mode: str = "duel",
         episode_done_mode: str = "duel",
+        oppo_info: bool = False,
     ) -> None:
         if seed_mode not in SEED_MODES:
             raise ValueError(f"seed_mode must be one of {SEED_MODES}, got {seed_mode!r}")
@@ -115,6 +116,7 @@ class YGOEnv:
         self.opening_hand = list(opening_hand) if opening_hand else None
         self.reward_mode = reward_mode
         self.episode_done_mode = episode_done_mode
+        self.oppo_info = oppo_info
         self._total_envs = num_envs
         self.num_envs = num_envs
         self.opponent_deck = opponent_deck
@@ -191,6 +193,7 @@ class YGOEnv:
                 db_path=db,
                 reward_mode=self.reward_mode,
                 episode_done_mode=self.episode_done_mode,
+                oppo_info=self.oppo_info,
             )
             env = ygoenv_lowlevel.make(**kwargs)
             reset_seed = self._get_reset_seed(i)
@@ -302,8 +305,12 @@ class YGOEnv:
     def step(
         self,
         actions: np.ndarray,
-    ) -> Tuple[dict, List[float], np.ndarray, np.ndarray, List[float]]:
-        """Step active envs. Returns (obs, rewards, terminated, truncated, info)."""
+    ) -> Tuple[dict, List[float], np.ndarray, np.ndarray, List[dict]]:
+        """Step active envs.
+
+        Returns ``(obs, rewards, terminated, truncated, infos)``. ``infos`` is
+        a list of the native info dictionaries, one per active environment.
+        """
         if isinstance(actions, list):
             actions = np.array(actions, dtype=np.int32)
 
@@ -316,11 +323,13 @@ class YGOEnv:
         engine_rewards_full = [0.0] * self._total_envs
         terminated_full = np.zeros(self._total_envs, dtype=bool)
         step_results: List[Optional[dict]] = [None] * len(active)
+        step_infos: List[Optional[dict]] = [None] * len(active)
 
         def _step_one(env_idx: int, local_i: int) -> None:
             act = np.array([int(actions[local_i])], dtype=np.int32)
-            ob, rew, term, trunc, _ = self._envs[env_idx].step(act)
+            ob, rew, term, trunc, info = self._envs[env_idx].step(act)
             step_results[local_i] = ob
+            step_infos[local_i] = info
             engine_rewards_full[env_idx] = float(rew[0])
             terminated_full[env_idx] = bool(term[0]) or bool(trunc[0])
 
@@ -343,7 +352,8 @@ class YGOEnv:
         subset_rewards = [engine_rewards_full[i] for i in active]
         subset_terminated = terminated_full[active]
         subset_truncated = np.zeros(len(active), dtype=bool)
-        return self.obs, subset_rewards, subset_terminated, subset_truncated, {}
+        infos = [info if info is not None else {} for info in step_infos]
+        return self.obs, subset_rewards, subset_terminated, subset_truncated, infos
 
     def close(self) -> None:
         self._executor.shutdown(wait=False)

@@ -1,0 +1,554 @@
+--- a/ygoenv/ygoenv/modes.py
++++ b/ygoenv/ygoenv/modes.py
+@@ -210,10 +210,13 @@
+     db_path: Optional[str] = None,
+     reward_mode: str = "duel",
+     episode_done_mode: str = "duel",
++    oppo_info: bool = False,
+ ) -> Dict[str, Any]:
+     """Build the ``ygoenv.make()`` keyword dict for *mode*."""
+     _validate_reward_mode(reward_mode)
+     _validate_episode_done_mode(episode_done_mode)
++    if not isinstance(oppo_info, bool):
++        raise TypeError(f"oppo_info must be bool, got {type(oppo_info).__name__}")
+     cfg = resolve_mode_config(mode, opponent_mode=opponent_mode, ai_player=ai_player)
+     if obs_format not in ("raw", "vectorized"):
+         raise ValueError(f"obs_format must be 'raw' or 'vectorized', got {obs_format!r}")
+@@ -232,7 +235,7 @@
+         "async_reset": False,
+         "verbose": verbose,
+         "record": False,
+-        "oppo_info": True,
++        "oppo_info": oppo_info,
+         "obs_format": obs_format,
+         "reward_mode": reward_mode,
+         "episode_done_mode": episode_done_mode,
+--- a/ygoenv/ygoenv/wrapper.py
++++ b/ygoenv/ygoenv/wrapper.py
+@@ -94,6 +94,7 @@
+         opening_hand: Optional[Sequence[int | str]] = None,
+         reward_mode: str = "duel",
+         episode_done_mode: str = "duel",
++        oppo_info: bool = False,
+     ) -> None:
+         if seed_mode not in SEED_MODES:
+             raise ValueError(f"seed_mode must be one of {SEED_MODES}, got {seed_mode!r}")
+@@ -115,6 +116,7 @@
+         self.opening_hand = list(opening_hand) if opening_hand else None
+         self.reward_mode = reward_mode
+         self.episode_done_mode = episode_done_mode
++        self.oppo_info = oppo_info
+         self._total_envs = num_envs
+         self.num_envs = num_envs
+         self.opponent_deck = opponent_deck
+@@ -191,6 +193,7 @@
+                 db_path=db,
+                 reward_mode=self.reward_mode,
+                 episode_done_mode=self.episode_done_mode,
++                oppo_info=self.oppo_info,
+             )
+             env = ygoenv_lowlevel.make(**kwargs)
+             reset_seed = self._get_reset_seed(i)
+@@ -302,8 +305,12 @@
+     def step(
+         self,
+         actions: np.ndarray,
+-    ) -> Tuple[dict, List[float], np.ndarray, np.ndarray, List[float]]:
+-        """Step active envs. Returns (obs, rewards, terminated, truncated, info)."""
++    ) -> Tuple[dict, List[float], np.ndarray, np.ndarray, List[dict]]:
++        """Step active envs.
++
++        Returns ``(obs, rewards, terminated, truncated, infos)``. ``infos`` is
++        a list of the native info dictionaries, one per active environment.
++        """
+         if isinstance(actions, list):
+             actions = np.array(actions, dtype=np.int32)
+ 
+@@ -316,11 +323,13 @@
+         engine_rewards_full = [0.0] * self._total_envs
+         terminated_full = np.zeros(self._total_envs, dtype=bool)
+         step_results: List[Optional[dict]] = [None] * len(active)
++        step_infos: List[Optional[dict]] = [None] * len(active)
+ 
+         def _step_one(env_idx: int, local_i: int) -> None:
+             act = np.array([int(actions[local_i])], dtype=np.int32)
+-            ob, rew, term, trunc, _ = self._envs[env_idx].step(act)
++            ob, rew, term, trunc, info = self._envs[env_idx].step(act)
+             step_results[local_i] = ob
++            step_infos[local_i] = info
+             engine_rewards_full[env_idx] = float(rew[0])
+             terminated_full[env_idx] = bool(term[0]) or bool(trunc[0])
+ 
+@@ -343,7 +352,8 @@
+         subset_rewards = [engine_rewards_full[i] for i in active]
+         subset_terminated = terminated_full[active]
+         subset_truncated = np.zeros(len(active), dtype=bool)
+-        return self.obs, subset_rewards, subset_terminated, subset_truncated, {}
++        infos = [info if info is not None else {} for info in step_infos]
++        return self.obs, subset_rewards, subset_terminated, subset_truncated, infos
+ 
+     def close(self) -> None:
+         self._executor.shutdown(wait=False)
+--- a/ygoenv/ygoenv/ygopro/ygopro.h
++++ b/ygoenv/ygoenv/ygopro/ygopro.h
+@@ -1916,6 +1916,7 @@
+           "info:to_play"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, 1})),
+           "info:is_selfplay"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, 1})),
+           "info:win_reason"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{-1, 1})),
++          "info:winner"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{-1, 1})),
+           "info:step_time"_.Bind(Spec<double>({2})),
+           "info:deck"_.Bind(Spec<int>({2})),
+           // ADD THIS LINE
+@@ -3103,6 +3104,7 @@
+       state["info:to_play"_] = int(to_play_);
+       state["info:is_selfplay"_] = int(play_mode_ == kSelfPlay);
+       state["info:win_reason"_] = win_reason;
++      state["info:winner"_] = winner_ <= 1 ? int(winner_) : -1;
+       if (reward != 0.0)
+       {
+         state["info:step_time"_][0] = 0;
+@@ -7320,6 +7322,7 @@
+       state["info:to_play"_] = 1;
+       state["info:is_selfplay"_] = 1;
+       state["info:win_reason"_] = 1;
++      state["info:winner"_] = -1;
+       state["info:num_options"_] = 1;
+       state["obs:global_"_][22] = uint8_t(1);
+     }
+--- a/ygoenv/tests/test_modes.py
++++ b/ygoenv/tests/test_modes.py
+@@ -93,3 +93,25 @@
+             max_cards=80,
+             reward_mode="bogus",
+         )
++
++
++def test_make_env_kwargs_opponent_information_flag():
++    base = dict(
++        mode=GameMode.PLAY_VS_OPPONENT,
++        deck1="tear",
++        deck2="garnet",
++        max_cards=80,
++    )
++    assert make_env_kwargs(**base)["oppo_info"] is False
++    assert make_env_kwargs(**base, oppo_info=True)["oppo_info"] is True
++
++
++def test_make_env_kwargs_rejects_non_boolean_oppo_info():
++    with pytest.raises(TypeError, match="oppo_info must be bool"):
++        make_env_kwargs(
++            GameMode.PLAY_VS_OPPONENT,
++            deck1="tear",
++            deck2="garnet",
++            max_cards=80,
++            oppo_info=1,
++        )
+--- /dev/null
++++ b/ygo_ai/__init__.py
+@@ -0,0 +1,13 @@
++"""Starter agent and duel runner for the ygo-env project."""
++
++from .agent import RandomLegalAgent, legal_action_indices
++from .rewards import terminal_reward
++from .runner import DuelResult, run_random_duel
++
++__all__ = [
++    "RandomLegalAgent",
++    "legal_action_indices",
++    "terminal_reward",
++    "DuelResult",
++    "run_random_duel",
++]
+--- /dev/null
++++ b/ygo_ai/agent.py
+@@ -0,0 +1,55 @@
++"""Minimal agents that choose only from actions supplied by ygo-env."""
++
++from __future__ import annotations
++
++from typing import Mapping
++
++import numpy as np
++
++
++def _action_matrix(observation: Mapping[str, np.ndarray], env_index: int = 0) -> np.ndarray:
++    if "actions_" not in observation:
++        raise KeyError("observation is missing 'actions_'")
++
++    actions = np.asarray(observation["actions_"])
++    if actions.ndim == 3:
++        if not 0 <= env_index < actions.shape[0]:
++            raise IndexError(f"env_index {env_index} outside batch of {actions.shape[0]}")
++        actions = actions[env_index]
++    elif actions.ndim != 2:
++        raise ValueError(
++            "actions_ must have shape (n_actions, n_features) or "
++            "(n_envs, n_actions, n_features); "
++            f"got {actions.shape}"
++        )
++    return actions
++
++
++def legal_action_indices(
++    observation: Mapping[str, np.ndarray], env_index: int = 0
++) -> np.ndarray:
++    """Return row indices containing legal action candidates.
++
++    The native observation pads the action matrix with all-zero rows. A row is
++    considered populated when any feature is nonzero, matching ygo-env's own
++    decoder's validity check.
++    """
++    actions = _action_matrix(observation, env_index)
++    if actions.ndim != 2 or actions.shape[1] != 12:
++        raise ValueError(f"expected actions_ with 12 features per row, got {actions.shape}")
++    return np.flatnonzero(np.any(actions != 0, axis=1))
++
++
++class RandomLegalAgent:
++    """Uniformly sample one of the currently legal action candidates."""
++
++    def __init__(self, seed: int | None = None) -> None:
++        self.rng = np.random.default_rng(seed)
++
++    def select_action(
++        self, observation: Mapping[str, np.ndarray], env_index: int = 0
++    ) -> int:
++        candidates = legal_action_indices(observation, env_index)
++        if candidates.size == 0:
++            raise RuntimeError("the environment supplied no legal action candidates")
++        return int(self.rng.choice(candidates))
+--- /dev/null
++++ b/ygo_ai/rewards.py
+@@ -0,0 +1,21 @@
++"""Terminal reward mapping used by the initial training setup."""
++
++from __future__ import annotations
++
++from typing import Literal
++
++Outcome = Literal["win", "loss", "draw"]
++
++REWARD_BY_OUTCOME: dict[Outcome, float] = {
++    "win": 3.0,
++    "loss": -1.0,
++    "draw": 1.0,
++}
++
++
++def terminal_reward(outcome: Outcome) -> float:
++    """Map a confirmed duel outcome to the agreed terminal reward."""
++    try:
++        return REWARD_BY_OUTCOME[outcome]
++    except KeyError as exc:
++        raise ValueError(f"unsupported duel outcome: {outcome!r}") from exc
+--- /dev/null
++++ b/ygo_ai/runner.py
+@@ -0,0 +1,133 @@
++"""Run a single player-controlled duel against ygo-env's built-in bot."""
++
++from __future__ import annotations
++
++from dataclasses import asdict, dataclass
++from typing import Any
++
++import numpy as np
++
++
++from .agent import RandomLegalAgent
++from .rewards import terminal_reward
++
++
++@dataclass(frozen=True)
++class DuelResult:
++    deck: str
++    opponent_deck: str
++    seed: int
++    decisions: int
++    outcome: str
++    winner_player: int | None
++    reward: float | None
++    win_reason: int | None
++    terminal_info: dict[str, Any]
++
++    def to_dict(self) -> dict[str, Any]:
++        return asdict(self)
++
++
++def _info_int(info: dict[str, Any], key: str) -> int | None:
++    if key not in info:
++        return None
++    value = np.asarray(info[key])
++    if value.size == 0:
++        return None
++    return int(value.reshape(-1)[0])
++
++
++def run_random_duel(
++    deck: str = "tear",
++    opponent_deck: str = "garnet",
++    *,
++    seed: int = 42,
++    max_decisions: int = 2000,
++    ai_player: int = 0,
++) -> DuelResult:
++    """Play one complete duel with a random-legal agent versus the built-in bot.
++
++    ``winner_player`` is the engine's absolute player index (0 or 1). A value
++    of -1 from the engine is treated as unknown, not automatically as a draw:
++    the current engine interface does not yet expose a distinct draw signal.
++    """
++    if max_decisions <= 0:
++        raise ValueError("max_decisions must be positive")
++    if ai_player not in (0, 1):
++        raise ValueError("ai_player must be 0 or 1")
++
++    # Import lazily so the pure agent/reward utilities remain usable without
++    # importing the native simulator stack.
++    from ygoenv import GameMode, OpponentMode, YGOEnv
++
++    env = YGOEnv(
++        mode=GameMode.PLAY_VS_OPPONENT,
++        deck=deck,
++        num_envs=1,
++        opponent_deck=opponent_deck,
++        opponent_mode=OpponentMode.BOT,
++        ai_player=ai_player,
++        seed_mode="full_det",
++        base_seed=seed,
++        obs_format="raw",
++        reward_mode="duel",
++        episode_done_mode="duel",
++        oppo_info=False,
++    )
++    agent = RandomLegalAgent(seed=seed)
++    decisions = 0
++    terminal_info: dict[str, Any] = {}
++    done = False
++
++    try:
++        observation = env.obs
++        while decisions < max_decisions:
++            action = agent.select_action(observation, env_index=0)
++            observation, _, terminated, truncated, infos = env.step(
++                np.asarray([action], dtype=np.int32)
++            )
++            decisions += 1
++            terminal_info = infos[0] if infos else {}
++            if bool(terminated[0]) or bool(truncated[0]):
++                done = True
++                break
++    finally:
++        env.close()
++
++    if not done:
++        return DuelResult(
++            deck=deck,
++            opponent_deck=opponent_deck,
++            seed=seed,
++            decisions=decisions,
++            outcome="incomplete",
++            winner_player=None,
++            reward=None,
++            win_reason=_info_int(terminal_info, "win_reason"),
++            terminal_info=terminal_info,
++        )
++
++    winner = _info_int(terminal_info, "winner")
++    win_reason = _info_int(terminal_info, "win_reason")
++    if winner == ai_player:
++        outcome = "win"
++        reward = terminal_reward("win")
++    elif winner == 1 - ai_player:
++        outcome = "loss"
++        reward = terminal_reward("loss")
++    else:
++        # Do not mistake a timeout or missing winner field for a genuine draw.
++        outcome = "unknown"
++        reward = None
++
++    return DuelResult(
++        deck=deck,
++        opponent_deck=opponent_deck,
++        seed=seed,
++        decisions=decisions,
++        outcome=outcome,
++        winner_player=winner if winner in (0, 1) else None,
++        reward=reward,
++        win_reason=win_reason,
++        terminal_info=terminal_info,
++    )
+--- /dev/null
++++ b/ygo_ai/play_random.py
+@@ -0,0 +1,29 @@
++"""CLI entry point for the first end-to-end random-legal duel."""
++
++from __future__ import annotations
++
++import argparse
++import json
++
++from .runner import run_random_duel
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description="Play a duel with a random-legal agent")
++    parser.add_argument("--deck", default="tear", help="player deck name (without .ydk)")
++    parser.add_argument("--opponent-deck", default="garnet", help="opponent deck name")
++    parser.add_argument("--seed", type=int, default=42)
++    parser.add_argument("--max-decisions", type=int, default=2000)
++    args = parser.parse_args()
++
++    result = run_random_duel(
++        deck=args.deck,
++        opponent_deck=args.opponent_deck,
++        seed=args.seed,
++        max_decisions=args.max_decisions,
++    )
++    print(json.dumps(result.to_dict(), indent=2, default=str))
++
++
++if __name__ == "__main__":
++    main()
+--- /dev/null
++++ b/ygo_ai/README.md
+@@ -0,0 +1,42 @@
++# First playable agent
++
++This package is deliberately separate from the `ygoenv` simulator. It contains
++only the first agent-side integration layer.
++
++## Run a random-legal duel
++
++From the repository root, in the same Python environment where `ygoenv` is
++installed:
++
++```bash
++python -m ygo_ai.play_random --deck tear --opponent-deck garnet --seed 42
++```
++
++The player agent samples uniformly from the non-zero rows of `actions_`. Those
++rows are the engine-provided legal action candidates; the selected row index
++is passed directly to `YGOEnv.step()`.
++
++The opponent is the environment's built-in bot (`OpponentMode.BOT`, currently
++GreedyAI), not another copy of this random agent. The runner explicitly uses
++`oppo_info=False` so the player receives the normal player-facing observation.
++
++## Initial reward mapping
++
++The agreed terminal mapping is implemented in `ygo_ai.rewards`:
++
++- Win: `+3`
++- Loss: `-1`
++- Draw: `+1`
++
++The current native engine exposes a winner player index when it has one. It
++does not yet expose a distinct draw signal; consequently, the runner reports
++an absent/invalid winner as `unknown` with no reward rather than incorrectly
++calling it a draw. The draw reward is ready for use once the environment can
++identify draws unambiguously.
++
++## What this is not yet
++
++This is an integration smoke-test agent, not a learning model. It has no neural
++network, replay buffer, PPO implementation, or training loop. Its purpose is
++to prove that our code can consume observations, select only legal actions,
++complete a duel, and retrieve the terminal result.
+--- /dev/null
++++ b/tests/test_ygo_ai_agent.py
+@@ -0,0 +1,95 @@
++import numpy as np
++import pytest
++
++from ygo_ai.agent import RandomLegalAgent, legal_action_indices
++from ygo_ai.rewards import terminal_reward
++
++
++def test_legal_action_indices_ignores_zero_padding():
++    actions = np.zeros((1, 5, 12), dtype=np.uint8)
++    actions[0, 0, 3] = 1
++    actions[0, 3, 0] = 7
++    obs = {"actions_": actions}
++    np.testing.assert_array_equal(legal_action_indices(obs), np.array([0, 3]))
++
++
++def test_random_agent_always_returns_a_legal_index():
++    actions = np.zeros((1, 6, 12), dtype=np.uint8)
++    actions[0, 2, 3] = 1
++    actions[0, 5, 3] = 2
++    agent = RandomLegalAgent(seed=123)
++    selected = {agent.select_action({"actions_": actions}) for _ in range(50)}
++    assert selected <= {2, 5}
++    assert selected
++
++
++def test_random_agent_rejects_empty_action_list():
++    with pytest.raises(RuntimeError, match="no legal action"):
++        RandomLegalAgent(seed=1).select_action(
++            {"actions_": np.zeros((1, 4, 12), dtype=np.uint8)}
++        )
++
++
++def test_terminal_rewards():
++    assert terminal_reward("win") == 3.0
++    assert terminal_reward("loss") == -1.0
++    assert terminal_reward("draw") == 1.0
++
++
++def test_runner_maps_confirmed_winner_to_terminal_reward(monkeypatch):
++    import sys
++    import types
++
++    from ygo_ai.runner import run_random_duel
++
++    class FakeEnv:
++        def __init__(self, **kwargs):
++            assert kwargs["oppo_info"] is False
++            self.obs = {"actions_": np.ones((1, 2, 12), dtype=np.uint8)}
++
++        def step(self, action):
++            assert action.shape == (1,)
++            info = {"winner": np.asarray([0]), "win_reason": np.asarray([1])}
++            return self.obs, [0.0], np.asarray([True]), np.asarray([False]), [info]
++
++        def close(self):
++            pass
++
++    fake = types.ModuleType("ygoenv")
++    fake.GameMode = types.SimpleNamespace(PLAY_VS_OPPONENT="play_vs_opponent")
++    fake.OpponentMode = types.SimpleNamespace(BOT="bot")
++    fake.YGOEnv = FakeEnv
++    monkeypatch.setitem(sys.modules, "ygoenv", fake)
++
++    result = run_random_duel(seed=4)
++    assert result.outcome == "win"
++    assert result.reward == 3.0
++    assert result.winner_player == 0
++
++
++def test_runner_does_not_mislabel_missing_winner_as_draw(monkeypatch):
++    import sys
++    import types
++
++    from ygo_ai.runner import run_random_duel
++
++    class FakeEnv:
++        def __init__(self, **kwargs):
++            self.obs = {"actions_": np.ones((1, 1, 12), dtype=np.uint8)}
++
++        def step(self, action):
++            info = {"winner": np.asarray([-1]), "win_reason": np.asarray([1])}
++            return self.obs, [0.0], np.asarray([True]), np.asarray([False]), [info]
++
++        def close(self):
++            pass
++
++    fake = types.ModuleType("ygoenv")
++    fake.GameMode = types.SimpleNamespace(PLAY_VS_OPPONENT="play_vs_opponent")
++    fake.OpponentMode = types.SimpleNamespace(BOT="bot")
++    fake.YGOEnv = FakeEnv
++    monkeypatch.setitem(sys.modules, "ygoenv", fake)
++
++    result = run_random_duel(seed=4)
++    assert result.outcome == "unknown"
++    assert result.reward is None

@@ -93,3 +93,25 @@ def test_make_env_kwargs_invalid_reward_mode():
             max_cards=80,
             reward_mode="bogus",
         )
+
+
+def test_make_env_kwargs_opponent_information_flag():
+    base = dict(
+        mode=GameMode.PLAY_VS_OPPONENT,
+        deck1="tear",
+        deck2="garnet",
+        max_cards=80,
+    )
+    assert make_env_kwargs(**base)["oppo_info"] is False
+    assert make_env_kwargs(**base, oppo_info=True)["oppo_info"] is True
+
+
+def test_make_env_kwargs_rejects_non_boolean_oppo_info():
+    with pytest.raises(TypeError, match="oppo_info must be bool"):
+        make_env_kwargs(
+            GameMode.PLAY_VS_OPPONENT,
+            deck1="tear",
+            deck2="garnet",
+            max_cards=80,
+            oppo_info=1,
+        )

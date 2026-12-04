@@ -210,10 +210,13 @@ def make_env_kwargs(
     db_path: Optional[str] = None,
     reward_mode: str = "duel",
     episode_done_mode: str = "duel",
+    oppo_info: bool = False,
 ) -> Dict[str, Any]:
     """Build the ``ygoenv.make()`` keyword dict for *mode*."""
     _validate_reward_mode(reward_mode)
     _validate_episode_done_mode(episode_done_mode)
+    if not isinstance(oppo_info, bool):
+        raise TypeError(f"oppo_info must be bool, got {type(oppo_info).__name__}")
     cfg = resolve_mode_config(mode, opponent_mode=opponent_mode, ai_player=ai_player)
     if obs_format not in ("raw", "vectorized"):
         raise ValueError(f"obs_format must be 'raw' or 'vectorized', got {obs_format!r}")
@@ -232,7 +235,7 @@ def make_env_kwargs(
         "async_reset": False,
         "verbose": verbose,
         "record": False,
-        "oppo_info": True,
+        "oppo_info": oppo_info,
         "obs_format": obs_format,
         "reward_mode": reward_mode,
         "episode_done_mode": episode_done_mode,

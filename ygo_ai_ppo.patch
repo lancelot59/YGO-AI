@@ -1,0 +1,941 @@
+--- a/ygo_ai/__init__.py
++++ b/ygo_ai/__init__.py
+@@ -20,3 +20,15 @@
+     "run_random_simulation",
+     "write_simulation_json",
+ ]
++
++# PPO is imported lazily by users who need training; torch is already a ygo-env dependency.
++from .policy import ActionScoringPolicy, PolicyObservation
++from .ppo import PPOConfig, PPOTrainer, compute_gae
++
++__all__ += [
++    "ActionScoringPolicy",
++    "PolicyObservation",
++    "PPOConfig",
++    "PPOTrainer",
++    "compute_gae",
++]
+--- a/ygo_ai/README.md
++++ b/ygo_ai/README.md
+@@ -61,3 +61,73 @@
+ Unknown terminal winners and decision-limit exits are reported separately;
+ they are not silently counted as draws. Win/loss/draw rates use only resolved
+ games.
++
++
++## PPO training
++
++The first learning policy is a shared action scorer: it encodes the raw player-facing
++card state, global state and action history, then scores every row in the engine's
++legal-action list. Padded action rows are masked before sampling, so the policy can
++only choose an action supplied by the engine.
++
++Training uses terminal rewards only:
++
++- Win: `+3`
++- Loss: `-1`
++- Confirmed draw: `+1`
++- Unknown winner: `0` for this transition and logged as unknown (never assumed to be a draw)
++
++The PPO implementation uses clipped policy updates, GAE, a value head, entropy
++regularization and gradient clipping. Each rollout consists of complete duels
++against the built-in GreedyAI opponent. The default device is CPU because CUDA
++availability is not reliable in the current WSL setup.
++
++The model receives the player-facing raw observation (`oppo_info=False`). It
++also receives action history, but the historical card-ID bytes are zeroed until
++the engine's rare hidden-target history path has been exhaustively audited. This
++avoids accidentally training on card identities that should not be visible.
++
++From `/tmp` (or another directory outside the repository root):
++
++```bash
++PYTHONPATH="$HOME/ygo-env/ygoenv:$HOME/ygo-env" \
++python3 -m ygo_ai.train \
++    --deck tear \
++    --opponent-deck garnet \
++    --games 4 \
++    --games-per-update 2 \
++    --seed-start 10000 \
++    --output-dir "$HOME/ygo-env/runs/ppo_smoke"
++```
++
++This short run is an integration smoke test, not meaningful training. It should
++create `latest.pt` and `training_log.json` in the output directory. Once verified,
++increase `--games` substantially. `--games` is the target total game count stored
++in the checkpoint; when resuming, specify a larger target to continue training.
++
++Resume training:
++
++```bash
++PYTHONPATH="$HOME/ygo-env/ygoenv:$HOME/ygo-env" \
++python3 -m ygo_ai.train \
++    --deck tear --opponent-deck garnet \
++    --games 1000 --resume "$HOME/ygo-env/runs/ppo_smoke/latest.pt" \
++    --output-dir "$HOME/ygo-env/runs/ppo_smoke"
++```
++
++Evaluate a checkpoint on fresh seeds:
++
++```bash
++PYTHONPATH="$HOME/ygo-env/ygoenv:$HOME/ygo-env" \
++python3 -m ygo_ai.evaluate \
++    --checkpoint "$HOME/ygo-env/runs/ppo_smoke/latest.pt" \
++    --deck tear --opponent-deck garnet \
++    --games 100 --seed-start 50000
++```
++
++Evaluation is stochastic by default, matching the policy used during training.
++Add `--deterministic` to choose the highest-scoring legal action at every decision.
++
++The repository snapshot used to implement this currently contains `tear.ydk` and
++`garnet.ydk`, but no D/D/D deck file. Use Tearlaments for the short integration
++smoke test; use the intended D/D/D deck once it is added to `assets/deck/`.
+--- /dev/null
++++ b/ygo_ai/policy.py
+@@ -0,0 +1,180 @@
++"""Neural policy that scores each legal action against the current duel state."""
++
++from __future__ import annotations
++
++from dataclasses import dataclass
++from typing import Mapping
++
++import numpy as np
++import torch
++from torch import nn
++from torch.distributions import Categorical
++
++
++@dataclass
++class PolicyObservation:
++    cards: np.ndarray
++    global_state: np.ndarray
++    history: np.ndarray
++    actions: np.ndarray
++    action_mask: np.ndarray
++
++    @classmethod
++    def from_raw(cls, observation: Mapping[str, np.ndarray], env_index: int = 0):
++        required = ("cards_", "global_", "h_actions_", "actions_")
++        missing = [key for key in required if key not in observation]
++        if missing:
++            raise KeyError(f"raw observation is missing: {', '.join(missing)}")
++
++        def select(value, key):
++            arr = np.asarray(value)
++            # Batched raw observations: cards/actions/history are rank 3,
++            # global state is rank 2. Unbatched observations are rank 2/rank 1.
++            expected_batched_rank = 2 if key == "global_" else 3
++            if arr.ndim == expected_batched_rank:
++                if not 0 <= env_index < arr.shape[0]:
++                    raise IndexError(f"env_index {env_index} outside batch of {arr.shape[0]}")
++                return arr[env_index]
++            return arr
++
++        cards = select(observation["cards_"], "cards_")
++        global_state = select(observation["global_"], "global_")
++        history = select(observation["h_actions_"], "h_actions_").copy()
++        actions = select(observation["actions_"], "actions_")
++
++        # Native history rows retain the selected card ID in bytes 1-2.
++        # A rare hidden-target history path has not yet been exhaustively
++        # audited, so do not expose historical card identities to the policy.
++        if history.ndim == 2 and history.shape[-1] >= 3:
++            history[:, 1:3] = 0
++
++        if cards.ndim != 2 or global_state.ndim != 1 or history.ndim != 2:
++            raise ValueError("unexpected raw observation dimensions")
++        if actions.ndim != 2 or actions.shape[-1] != 12:
++            raise ValueError(f"actions_ must have shape (n_actions, 12), got {actions.shape}")
++        mask = np.any(actions != 0, axis=-1)
++        if not np.any(mask):
++            raise RuntimeError("environment supplied no legal action candidates")
++
++        return cls(
++            cards=np.asarray(cards, dtype=np.uint8).copy(),
++            global_state=np.asarray(global_state, dtype=np.uint8).copy(),
++            history=np.asarray(history, dtype=np.uint8).copy(),
++            actions=np.asarray(actions, dtype=np.uint8).copy(),
++            action_mask=mask.astype(np.bool_, copy=True),
++        )
++
++    def as_tensors(self, device: torch.device):
++        return {
++            "cards": torch.as_tensor(self.cards, dtype=torch.float32, device=device).unsqueeze(0) / 255.0,
++            "global_state": torch.as_tensor(self.global_state, dtype=torch.float32, device=device).unsqueeze(0) / 255.0,
++            "history": torch.as_tensor(self.history, dtype=torch.float32, device=device).unsqueeze(0) / 255.0,
++            "actions": torch.as_tensor(self.actions, dtype=torch.float32, device=device).unsqueeze(0) / 255.0,
++            "action_mask": torch.as_tensor(self.action_mask, dtype=torch.bool, device=device).unsqueeze(0),
++        }
++
++
++class ActionScoringPolicy(nn.Module):
++    """One shared state encoder and a shared scorer for every legal action row."""
++
++    def __init__(
++        self,
++        *,
++        card_shape: tuple[int, int] = (160, 54),
++        global_size: int = 23,
++        history_shape: tuple[int, int] = (300, 14),
++        action_shape: tuple[int, int] = (99, 12),
++        state_hidden: int = 128,
++        state_size: int = 256,
++    ) -> None:
++        super().__init__()
++        self.card_shape = tuple(card_shape)
++        self.global_size = int(global_size)
++        self.history_shape = tuple(history_shape)
++        self.action_shape = tuple(action_shape)
++        self.state_hidden = int(state_hidden)
++        self.state_size = int(state_size)
++        # Encode rows independently, then flatten them before the state fusion
++        # layers. This keeps card/history slot order while avoiding a huge
++        # first dense layer over all raw bytes.
++        self.card_row_encoder = nn.Sequential(
++            nn.Linear(card_shape[-1], 16),
++            nn.Tanh(),
++        )
++        self.card_slot_encoder = nn.Sequential(
++            nn.Linear(card_shape[0] * 16, 128),
++            nn.Tanh(),
++        )
++        self.history_row_encoder = nn.Sequential(
++            nn.Linear(history_shape[-1], 8),
++            nn.Tanh(),
++        )
++        self.history_slot_encoder = nn.Sequential(
++            nn.Linear(history_shape[0] * 8, 32),
++            nn.Tanh(),
++        )
++        self.global_encoder = nn.Sequential(
++            nn.Linear(global_size, 32),
++            nn.Tanh(),
++        )
++        self.state_encoder = nn.Sequential(
++            nn.Linear(128 + 32 + 32, state_hidden),
++            nn.Tanh(),
++            nn.Linear(state_hidden, state_size),
++            nn.Tanh(),
++        )
++        self.action_encoder = nn.Sequential(
++            nn.Linear(action_shape[-1], 32),
++            nn.Tanh(),
++        )
++        self.action_scorer = nn.Sequential(
++            nn.Linear(state_size + 32, 64),
++            nn.Tanh(),
++            nn.Linear(64, 1),
++        )
++        self.value_head = nn.Sequential(
++            nn.Linear(state_size, 64),
++            nn.Tanh(),
++            nn.Linear(64, 1),
++        )
++
++    def forward(self, cards, global_state, history, actions, action_mask):
++        batch = cards.shape[0]
++        card_rows = self.card_row_encoder(cards)
++        card_features = self.card_slot_encoder(card_rows.reshape(batch, -1))
++        history_rows = self.history_row_encoder(history)
++        history_features = self.history_slot_encoder(history_rows.reshape(batch, -1))
++        global_features = self.global_encoder(global_state.reshape(batch, -1))
++        state_features = torch.cat(
++            (card_features, history_features, global_features), dim=-1
++        )
++        state = self.state_encoder(state_features)
++        action_features = self.action_encoder(actions)
++        expanded_state = state.unsqueeze(1).expand(-1, actions.shape[1], -1)
++        logits = self.action_scorer(
++            torch.cat((expanded_state, action_features), dim=-1)
++        ).squeeze(-1)
++        if not torch.all(action_mask.any(dim=-1)):
++            raise ValueError("each observation must contain at least one legal action")
++        logits = logits.masked_fill(~action_mask, torch.finfo(logits.dtype).min)
++        value = self.value_head(state).squeeze(-1)
++        return logits, value
++
++    @torch.no_grad()
++    def act(self, observation: PolicyObservation, device: torch.device, deterministic=False):
++        tensors = observation.as_tensors(device)
++        logits, value = self(**tensors)
++        distribution = Categorical(logits=logits)
++        action = logits.argmax(dim=-1) if deterministic else distribution.sample()
++        return (
++            int(action.item()),
++            float(distribution.log_prob(action).item()),
++            float(value.item()),
++        )
++
++    def evaluate_actions(self, batch, action_indices):
++        logits, values = self(**batch)
++        distribution = Categorical(logits=logits)
++        log_probs = distribution.log_prob(action_indices)
++        entropy = distribution.entropy()
++        return log_probs, entropy, values
+--- /dev/null
++++ b/ygo_ai/ppo.py
+@@ -0,0 +1,343 @@
++"""A compact, episode-based PPO implementation for ygo-env."""
++
++from __future__ import annotations
++
++from dataclasses import asdict, dataclass
++from pathlib import Path
++from typing import Any
++import json
++import math
++import random
++
++import numpy as np
++import torch
++from torch import nn
++
++from .policy import ActionScoringPolicy, PolicyObservation
++from .rewards import terminal_reward
++
++
++@dataclass
++class PPOConfig:
++    learning_rate: float = 3e-4
++    gamma: float = 0.99
++    gae_lambda: float = 0.95
++    clip_coef: float = 0.2
++    entropy_coef: float = 0.01
++    value_coef: float = 0.5
++    max_grad_norm: float = 0.5
++    update_epochs: int = 4
++    minibatch_size: int = 128
++    games_per_update: int = 8
++    max_decisions: int = 2000
++    seed_start: int = 42
++    total_games: int = 1000
++    checkpoint_every: int = 10
++
++
++def compute_gae(rewards, values, *, gamma: float, gae_lambda: float, bootstrap_value: float = 0.0, terminal: bool = True):
++    """Compute GAE for one episode, including optional time-limit bootstrap."""
++    rewards = np.asarray(rewards, dtype=np.float32)
++    values = np.asarray(values, dtype=np.float32)
++    if rewards.shape != values.shape:
++        raise ValueError("rewards and values must have the same shape")
++    advantages = np.zeros_like(rewards)
++    gae = 0.0
++    next_value = 0.0 if terminal else float(bootstrap_value)
++    for t in range(len(rewards) - 1, -1, -1):
++        nonterminal = 0.0 if (terminal and t == len(rewards) - 1) else 1.0
++        delta = rewards[t] + gamma * next_value * nonterminal - values[t]
++        gae = delta + gamma * gae_lambda * nonterminal * gae
++        advantages[t] = gae
++        next_value = values[t]
++    returns = advantages + values
++    return advantages, returns
++
++
++def _stack_observations(observations: list[PolicyObservation], device: torch.device):
++    return {
++        "cards": torch.as_tensor(np.stack([o.cards for o in observations]), dtype=torch.float32, device=device) / 255.0,
++        "global_state": torch.as_tensor(np.stack([o.global_state for o in observations]), dtype=torch.float32, device=device) / 255.0,
++        "history": torch.as_tensor(np.stack([o.history for o in observations]), dtype=torch.float32, device=device) / 255.0,
++        "actions": torch.as_tensor(np.stack([o.actions for o in observations]), dtype=torch.float32, device=device) / 255.0,
++        "action_mask": torch.as_tensor(np.stack([o.action_mask for o in observations]), dtype=torch.bool, device=device),
++    }
++
++
++def _info_int(info: dict[str, Any], key: str) -> int | None:
++    if key not in info:
++        return None
++    value = np.asarray(info[key])
++    return int(value.reshape(-1)[0]) if value.size else None
++
++
++class PPOTrainer:
++    def __init__(
++        self,
++        deck: str,
++        opponent_deck: str,
++        *,
++        config: PPOConfig | None = None,
++        device: str = "cpu",
++        output_dir: str | Path = "runs/ppo",
++        ai_player: int = 0,
++    ) -> None:
++        self.deck = deck
++        self.opponent_deck = opponent_deck
++        self.config = config or PPOConfig()
++        self.device = torch.device(device)
++        self.output_dir = Path(output_dir)
++        self.output_dir.mkdir(parents=True, exist_ok=True)
++        self.ai_player = ai_player
++        # Seed model initialization and minibatch shuffling reproducibly.
++        torch.manual_seed(self.config.seed_start)
++        np.random.seed(self.config.seed_start)
++        random.seed(self.config.seed_start)
++        self.model = ActionScoringPolicy().to(self.device)
++        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=self.config.learning_rate)
++        self.games_trained = 0
++        self.update_count = 0
++
++    def save_checkpoint(self, name: str = "latest.pt") -> Path:
++        path = self.output_dir / name
++        payload = {
++            "format_version": 1,
++            "algorithm": "PPO",
++            "model_state_dict": self.model.state_dict(),
++            "optimizer_state_dict": self.optimizer.state_dict(),
++            "config": asdict(self.config),
++            "deck": self.deck,
++            "opponent_deck": self.opponent_deck,
++            "ai_player": self.ai_player,
++            "games_trained": self.games_trained,
++            "update_count": self.update_count,
++            "model_shapes": {
++                "card_shape": self.model.card_shape,
++                "global_size": self.model.global_size,
++                "history_shape": self.model.history_shape,
++                "action_shape": self.model.action_shape,
++                "state_hidden": self.model.state_hidden,
++                "state_size": self.model.state_size,
++            },
++        }
++        torch.save(payload, path)
++        return path
++
++    def load_checkpoint(self, path: str | Path, *, load_optimizer: bool = True) -> None:
++        payload = torch.load(path, map_location=self.device, weights_only=False)
++        self.model.load_state_dict(payload["model_state_dict"])
++        if load_optimizer and "optimizer_state_dict" in payload:
++            self.optimizer.load_state_dict(payload["optimizer_state_dict"])
++        self.games_trained = int(payload.get("games_trained", 0))
++        self.update_count = int(payload.get("update_count", 0))
++
++    def _make_env(self, seed: int):
++        from ygoenv import GameMode, OpponentMode, YGOEnv
++
++        return YGOEnv(
++            mode=GameMode.PLAY_VS_OPPONENT,
++            deck=self.deck,
++            num_envs=1,
++            opponent_deck=self.opponent_deck,
++            opponent_mode=OpponentMode.BOT,
++            ai_player=self.ai_player,
++            seed_mode="full_det",
++            base_seed=seed,
++            obs_format="raw",
++            reward_mode="duel",
++            episode_done_mode="duel",
++            oppo_info=False,
++        )
++
++    def _collect_episode(self, env, observation, seed: int):
++        states: list[PolicyObservation] = []
++        actions: list[int] = []
++        old_log_probs: list[float] = []
++        values: list[float] = []
++        rewards: list[float] = []
++        done = False
++        terminal_info: dict[str, Any] = {}
++        decisions = 0
++        self.model.eval()
++
++        while decisions < self.config.max_decisions:
++            state = PolicyObservation.from_raw(observation)
++            action, log_prob, value = self.model.act(state, self.device)
++            states.append(state)
++            actions.append(action)
++            old_log_probs.append(log_prob)
++            values.append(value)
++            rewards.append(0.0)
++
++            observation, _, terminated, truncated, infos = env.step(
++                np.asarray([action], dtype=np.int32)
++            )
++            decisions += 1
++            terminal_info = infos[0] if infos else {}
++            if bool(terminated[0]) or bool(truncated[0]):
++                done = True
++                winner = _info_int(terminal_info, "winner")
++                if winner == self.ai_player:
++                    rewards[-1] = terminal_reward("win")
++                elif winner == 1 - self.ai_player:
++                    rewards[-1] = terminal_reward("loss")
++                # Unknown winner is not silently treated as a draw.
++                break
++
++        bootstrap = 0.0
++        if not done:
++            final_state = PolicyObservation.from_raw(observation)
++            bootstrap = self.model.act(final_state, self.device, deterministic=True)[2]
++
++        advantages, returns = compute_gae(
++            rewards,
++            values,
++            gamma=self.config.gamma,
++            gae_lambda=self.config.gae_lambda,
++            bootstrap_value=bootstrap,
++            terminal=done,
++        )
++        return {
++            "states": states,
++            "actions": actions,
++            "old_log_probs": old_log_probs,
++            "advantages": advantages,
++            "returns": returns,
++            "outcome": (
++                "incomplete" if not done else
++                "win" if rewards[-1] == 3.0 else
++                "loss" if rewards[-1] == -1.0 else "unknown"
++            ),
++            "decisions": decisions,
++            "seed": seed,
++            "winner": _info_int(terminal_info, "winner") if done else None,
++            "win_reason": _info_int(terminal_info, "win_reason") if done else None,
++        }, observation
++
++    def _update(self, episodes: list[dict[str, Any]]) -> dict[str, float]:
++        observations = [state for episode in episodes for state in episode["states"]]
++        actions = np.asarray([a for ep in episodes for a in ep["actions"]], dtype=np.int64)
++        old_log_probs = torch.as_tensor(
++            [x for ep in episodes for x in ep["old_log_probs"]],
++            dtype=torch.float32, device=self.device,
++        )
++        advantages = torch.as_tensor(
++            np.concatenate([ep["advantages"] for ep in episodes]),
++            dtype=torch.float32, device=self.device,
++        )
++        returns = torch.as_tensor(
++            np.concatenate([ep["returns"] for ep in episodes]),
++            dtype=torch.float32, device=self.device,
++        )
++        if len(observations) == 0:
++            raise RuntimeError("PPO rollout contained no decisions")
++        batch = _stack_observations(observations, self.device)
++        action_tensor = torch.as_tensor(actions, dtype=torch.long, device=self.device)
++
++        if len(advantages) > 1:
++            advantages = (advantages - advantages.mean()) / (advantages.std(unbiased=False) + 1e-8)
++
++        self.model.train()
++        policy_losses, value_losses, entropies, clip_fractions = [], [], [], []
++        n = len(actions)
++        for _ in range(self.config.update_epochs):
++            indices = np.random.permutation(n)
++            for start in range(0, n, self.config.minibatch_size):
++                mb = torch.as_tensor(
++                    indices[start:start + self.config.minibatch_size],
++                    dtype=torch.long, device=self.device,
++                )
++                mb_batch = {key: value.index_select(0, mb) for key, value in batch.items()}
++                new_log_probs, entropy, new_values = self.model.evaluate_actions(
++                    mb_batch, action_tensor.index_select(0, mb)
++                )
++                log_ratio = new_log_probs - old_log_probs.index_select(0, mb)
++                ratio = log_ratio.exp()
++                mb_advantages = advantages.index_select(0, mb)
++                pg_loss_1 = -mb_advantages * ratio
++                pg_loss_2 = -mb_advantages * torch.clamp(
++                    ratio, 1.0 - self.config.clip_coef, 1.0 + self.config.clip_coef
++                )
++                policy_loss = torch.maximum(pg_loss_1, pg_loss_2).mean()
++                value_loss = 0.5 * (new_values - returns.index_select(0, mb)).pow(2).mean()
++                entropy_mean = entropy.mean()
++                loss = (
++                    policy_loss
++                    + self.config.value_coef * value_loss
++                    - self.config.entropy_coef * entropy_mean
++                )
++
++                self.optimizer.zero_grad(set_to_none=True)
++                loss.backward()
++                nn.utils.clip_grad_norm_(self.model.parameters(), self.config.max_grad_norm)
++                self.optimizer.step()
++
++                with torch.no_grad():
++                    clip_fraction = ((ratio - 1.0).abs() > self.config.clip_coef).float().mean()
++                policy_losses.append(float(policy_loss.item()))
++                value_losses.append(float(value_loss.item()))
++                entropies.append(float(entropy_mean.item()))
++                clip_fractions.append(float(clip_fraction.item()))
++
++        return {
++            "policy_loss": float(np.mean(policy_losses)),
++            "value_loss": float(np.mean(value_losses)),
++            "entropy": float(np.mean(entropies)),
++            "clip_fraction": float(np.mean(clip_fractions)),
++            "transitions": float(n),
++        }
++
++    def train(self, *, total_games: int | None = None, seed_start: int | None = None):
++        total_games = int(self.config.total_games if total_games is None else total_games)
++        seed_start = int(self.config.seed_start if seed_start is None else seed_start)
++        if total_games <= 0:
++            raise ValueError("total_games must be positive")
++
++        first_seed = seed_start + self.games_trained
++        env = self._make_env(first_seed)
++        observation = env.obs
++        history: list[dict[str, Any]] = []
++        try:
++            while self.games_trained < total_games:
++                batch_episodes = []
++                batch_count = min(self.config.games_per_update, total_games - self.games_trained)
++                for _ in range(batch_count):
++                    seed = seed_start + self.games_trained
++                    episode, observation = self._collect_episode(env, observation, seed)
++                    batch_episodes.append(episode)
++                    self.games_trained += 1
++                    observation = env.reset(seed=seed_start + self.games_trained)
++                metrics = self._update(batch_episodes)
++                self.update_count += 1
++                wins = sum(ep["outcome"] == "win" for ep in batch_episodes)
++                losses = sum(ep["outcome"] == "loss" for ep in batch_episodes)
++                unknown = sum(ep["outcome"] == "unknown" for ep in batch_episodes)
++                incomplete = sum(ep["outcome"] == "incomplete" for ep in batch_episodes)
++                row = {
++                    "update": self.update_count,
++                    "games_trained": self.games_trained,
++                    "wins": wins,
++                    "losses": losses,
++                    "unknown": unknown,
++                    "incomplete": incomplete,
++                    "win_rate": wins / max(1, wins + losses),
++                    "average_decisions": float(np.mean([ep["decisions"] for ep in batch_episodes])),
++                    **metrics,
++                }
++                history.append(row)
++                self.save_checkpoint("latest.pt")
++                if self.config.checkpoint_every > 0 and self.update_count % self.config.checkpoint_every == 0:
++                    self.save_checkpoint(f"checkpoint_{self.update_count:05d}.pt")
++                print(json.dumps(row), flush=True)
++        finally:
++            env.close()
++
++        history_path = self.output_dir / "training_log.json"
++        existing = []
++        if history_path.exists():
++            try:
++                existing = json.loads(history_path.read_text(encoding="utf-8"))
++            except Exception:
++                existing = []
++        history_path.write_text(json.dumps(existing + history, indent=2), encoding="utf-8")
++        return history
+--- /dev/null
++++ b/ygo_ai/train.py
+@@ -0,0 +1,56 @@
++"""Command-line entry point for PPO training."""
++
++from __future__ import annotations
++
++import argparse
++import json
++
++from .ppo import PPOConfig, PPOTrainer
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(description="Train a Yu-Gi-Oh policy with PPO")
++    parser.add_argument("--deck", default="tear")
++    parser.add_argument("--opponent-deck", default="garnet")
++    parser.add_argument("--games", type=int, default=1000)
++    parser.add_argument("--games-per-update", type=int, default=8)
++    parser.add_argument("--seed-start", type=int, default=10000)
++    parser.add_argument("--max-decisions", type=int, default=2000)
++    parser.add_argument("--learning-rate", type=float, default=3e-4)
++    parser.add_argument("--epochs", type=int, default=4)
++    parser.add_argument("--minibatch-size", type=int, default=128)
++    parser.add_argument("--entropy-coef", type=float, default=0.01)
++    parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
++    parser.add_argument("--output-dir", default="runs/ppo_tear")
++    parser.add_argument("--resume", help="checkpoint to resume from")
++    parser.add_argument("--checkpoint-every", type=int, default=10)
++    parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
++    args = parser.parse_args()
++
++    config = PPOConfig(
++        learning_rate=args.learning_rate,
++        games_per_update=args.games_per_update,
++        total_games=args.games,
++        seed_start=args.seed_start,
++        max_decisions=args.max_decisions,
++        update_epochs=args.epochs,
++        minibatch_size=args.minibatch_size,
++        entropy_coef=args.entropy_coef,
++        checkpoint_every=args.checkpoint_every,
++    )
++    trainer = PPOTrainer(
++        args.deck,
++        args.opponent_deck,
++        config=config,
++        device=args.device,
++        output_dir=args.output_dir,
++        ai_player=args.ai_player,
++    )
++    if args.resume:
++        trainer.load_checkpoint(args.resume)
++    history = trainer.train()
++    print(json.dumps({"updates": len(history), "games_trained": trainer.games_trained, "checkpoint": str(trainer.output_dir / "latest.pt")}, indent=2))
++
++
++if __name__ == "__main__":
++    main()
+--- /dev/null
++++ b/ygo_ai/evaluate.py
+@@ -0,0 +1,140 @@
++"""Evaluate a saved PPO policy against the built-in opponent bot."""
++
++from __future__ import annotations
++
++import argparse
++from collections import Counter
++import json
++from pathlib import Path
++
++import numpy as np
++import torch
++
++from .policy import ActionScoringPolicy, PolicyObservation
++
++
++def _info_int(info, key):
++    if key not in info:
++        return None
++    value = np.asarray(info[key])
++    return int(value.reshape(-1)[0]) if value.size else None
++
++
++def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
++             device="cpu", deterministic=False, ai_player=0, max_decisions=2000):
++    from ygoenv import GameMode, OpponentMode, YGOEnv
++
++    if games <= 0:
++        raise ValueError("games must be positive")
++    device = torch.device(device)
++    payload = torch.load(checkpoint, map_location=device, weights_only=False)
++    model = ActionScoringPolicy(**payload.get("model_shapes", {})).to(device)
++    model.load_state_dict(payload["model_state_dict"])
++    model.eval()
++
++    env = YGOEnv(
++        mode=GameMode.PLAY_VS_OPPONENT,
++        deck=deck,
++        num_envs=1,
++        opponent_deck=opponent_deck,
++        opponent_mode=OpponentMode.BOT,
++        ai_player=ai_player,
++        seed_mode="full_det",
++        base_seed=seed_start,
++        obs_format="raw",
++        reward_mode="duel",
++        episode_done_mode="duel",
++        oppo_info=False,
++    )
++    outcomes = Counter()
++    decisions = []
++    records = []
++    observation = env.obs
++    try:
++        for game_idx in range(games):
++            seed = seed_start + game_idx
++            if game_idx:
++                observation = env.reset(seed=seed)
++            done = False
++            count = 0
++            info = {}
++            while count < max_decisions:
++                state = PolicyObservation.from_raw(observation)
++                action = model.act(state, device, deterministic=deterministic)[0]
++                observation, _, terminated, truncated, infos = env.step(
++                    np.asarray([action], dtype=np.int32)
++                )
++                count += 1
++                info = infos[0] if infos else {}
++                if bool(terminated[0]) or bool(truncated[0]):
++                    done = True
++                    break
++            winner = _info_int(info, "winner") if done else None
++            if not done:
++                outcome = "incomplete"
++            elif winner == ai_player:
++                outcome = "win"
++            elif winner == 1 - ai_player:
++                outcome = "loss"
++            else:
++                outcome = "unknown"
++            outcomes[outcome] += 1
++            decisions.append(count)
++            records.append({
++                "seed": seed,
++                "outcome": outcome,
++                "winner_player": winner,
++                "decisions": count,
++                "win_reason": _info_int(info, "win_reason") if done else None,
++            })
++    finally:
++        env.close()
++
++    resolved = outcomes["win"] + outcomes["loss"] + outcomes["draw"]
++    return {
++        "checkpoint": str(checkpoint),
++        "deck": deck,
++        "opponent_deck": opponent_deck,
++        "games_requested": games,
++        "games_completed": games - outcomes["incomplete"],
++        "wins": outcomes["win"],
++        "losses": outcomes["loss"],
++        "draws": outcomes["draw"],
++        "unknown": outcomes["unknown"],
++        "incomplete": outcomes["incomplete"],
++        "win_rate": outcomes["win"] / resolved if resolved else None,
++        "average_decisions": float(np.mean(decisions)) if decisions else 0.0,
++        "deterministic": deterministic,
++        "games": records,
++    }
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Evaluate a trained PPO policy")
++    parser.add_argument("--checkpoint", required=True)
++    parser.add_argument("--deck", default="tear")
++    parser.add_argument("--opponent-deck", default="garnet")
++    parser.add_argument("--games", type=int, default=100)
++    parser.add_argument("--seed-start", type=int, default=50000)
++    parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
++    parser.add_argument("--deterministic", action="store_true")
++    parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
++    parser.add_argument("--max-decisions", type=int, default=2000)
++    parser.add_argument("--output")
++    args = parser.parse_args()
++    result = evaluate(
++        args.checkpoint, args.deck, args.opponent_deck,
++        games=args.games, seed_start=args.seed_start, device=args.device,
++        deterministic=args.deterministic, ai_player=args.ai_player,
++        max_decisions=args.max_decisions,
++    )
++    if args.output:
++        Path(args.output).parent.mkdir(parents=True, exist_ok=True)
++        Path(args.output).write_text(json.dumps(result, indent=2), encoding="utf-8")
++    summary = dict(result)
++    summary.pop("games")
++    print(json.dumps(summary, indent=2))
++
++
++if __name__ == "__main__":
++    main()
+--- /dev/null
++++ b/tests/test_ygo_ai_ppo.py
+@@ -0,0 +1,113 @@
++import numpy as np
++import pytest
++import torch
++
++from ygo_ai.policy import ActionScoringPolicy, PolicyObservation
++from ygo_ai.ppo import compute_gae
++
++
++def small_policy():
++    return ActionScoringPolicy(
++        card_shape=(4, 6),
++        global_size=3,
++        history_shape=(5, 4),
++        action_shape=(7, 12),
++        state_hidden=32,
++        state_size=16,
++    )
++
++
++def test_policy_observation_extracts_batched_and_unbatched():
++    batched = {
++        "cards_": np.zeros((1, 4, 6), dtype=np.uint8),
++        "global_": np.zeros((1, 3), dtype=np.uint8),
++        "h_actions_": np.zeros((1, 5, 4), dtype=np.uint8),
++        "actions_": np.zeros((1, 7, 12), dtype=np.uint8),
++    }
++    batched["actions_"][0, 0, 3] = 1
++    batched["h_actions_"][0, 0, 1:3] = [12, 34]
++    parsed = PolicyObservation.from_raw(batched)
++    assert parsed.cards.shape == (4, 6)
++    assert parsed.global_state.shape == (3,)
++    assert parsed.history.shape == (5, 4)
++    assert parsed.actions.shape == (7, 12)
++    assert parsed.history[0, 1:3].tolist() == [0, 0]
++    assert parsed.action_mask.tolist() == [True, False, False, False, False, False, False]
++
++    unbatched = {key: value[0] for key, value in batched.items()}
++    parsed_unbatched = PolicyObservation.from_raw(unbatched)
++    assert parsed_unbatched.cards.shape == (4, 6)
++    assert parsed_unbatched.global_state.shape == (3,)
++
++
++def test_policy_only_samples_legal_actions():
++    model = small_policy()
++    state = PolicyObservation(
++        cards=np.zeros((4, 6), dtype=np.uint8),
++        global_state=np.zeros(3, dtype=np.uint8),
++        history=np.zeros((5, 4), dtype=np.uint8),
++        actions=np.zeros((7, 12), dtype=np.uint8),
++        action_mask=np.array([False, True, False, True, False, False, False]),
++    )
++    for _ in range(20):
++        action, log_prob, value = model.act(state, torch.device("cpu"))
++        assert action in (1, 3)
++        assert np.isfinite(log_prob)
++        assert np.isfinite(value)
++
++    action, _, _ = model.act(state, torch.device("cpu"), deterministic=True)
++    assert action in (1, 3)
++
++
++def test_policy_forward_shapes_and_masking():
++    model = small_policy()
++    cards = torch.zeros((2, 4, 6))
++    global_state = torch.zeros((2, 3))
++    history = torch.zeros((2, 5, 4))
++    actions = torch.zeros((2, 7, 12))
++    mask = torch.tensor([[True, False, True, False, False, False, False],
++                         [False, True, True, False, False, False, False]])
++    logits, values = model(cards, global_state, history, actions, mask)
++    assert logits.shape == (2, 7)
++    assert values.shape == (2,)
++    assert torch.isfinite(logits[mask]).all()
++    assert (logits[~mask] < -1e20).all()
++
++
++def test_policy_rejects_empty_legal_action_mask():
++    model = small_policy()
++    with pytest.raises(ValueError, match="at least one legal action"):
++        model(
++            torch.zeros((1, 4, 6)),
++            torch.zeros((1, 3)),
++            torch.zeros((1, 5, 4)),
++            torch.zeros((1, 7, 12)),
++            torch.zeros((1, 7), dtype=torch.bool),
++        )
++
++
++def test_gae_terminal_reward_propagates_backwards():
++    advantages, returns = compute_gae(
++        [0.0, 0.0, 3.0],
++        [0.5, 0.4, 0.2],
++        gamma=0.99,
++        gae_lambda=0.95,
++        terminal=True,
++    )
++    assert advantages.shape == (3,)
++    assert returns.shape == (3,)
++    assert returns[-1] == pytest.approx(3.0)
++    assert returns[0] < returns[1] < returns[2]
++
++
++def test_gae_bootstraps_nonterminal_truncation():
++    advantages, returns = compute_gae(
++        [0.0, 0.0],
++        [0.5, 0.4],
++        gamma=0.99,
++        gae_lambda=0.95,
++        bootstrap_value=0.8,
++        terminal=False,
++    )
++    assert np.isfinite(advantages).all()
++    assert returns[-1] > 0.4

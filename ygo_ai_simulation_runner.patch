@@ -1,0 +1,460 @@
+diff --git a/tests/test_ygo_ai_agent.py b/tests/test_ygo_ai_agent.py
+index ae89b32..70ac90b 100644
+--- a/tests/test_ygo_ai_agent.py
++++ b/tests/test_ygo_ai_agent.py
+@@ -93,3 +93,65 @@ def test_runner_does_not_mislabel_missing_winner_as_draw(monkeypatch):
+     result = run_random_duel(seed=4)
+     assert result.outcome == "unknown"
+     assert result.reward is None
++
++
++def test_simulation_aggregates_results_and_card_metrics(monkeypatch):
++    from ygo_ai import runner
++
++    def fake_duel(deck, opponent_deck, *, seed, max_decisions, ai_player):
++        from ygo_ai.runner import DuelResult
++        outcome = {10: "win", 11: "loss", 12: "unknown"}[seed]
++        reward = {"win": 3.0, "loss": -1.0}.get(outcome)
++        return DuelResult(
++            deck=deck,
++            opponent_deck=opponent_deck,
++            seed=seed,
++            ai_player=ai_player,
++            decisions=seed,
++            outcome=outcome,
++            winner_player=0 if outcome == "win" else (1 if outcome == "loss" else None),
++            reward=reward,
++            win_reason=1,
++            max_legal_actions=seed - 8,
++            card_exposure=["100", "200"] if seed != 11 else ["100"],
++            card_usage={"100": 2},
++            terminal_info={},
++        )
++
++    monkeypatch.setattr(runner, "run_random_duel", fake_duel)
++    result = runner.run_random_simulation(
++        "tear", "garnet", games=3, seed_start=10, max_decisions=500, ai_player=0
++    )
++    assert (result.wins, result.losses, result.unknown) == (1, 1, 1)
++    assert result.win_rate == 0.5
++    assert result.loss_rate == 0.5
++    assert result.draw_rate == 0.0
++    assert result.average_decisions == 11.0
++    assert result.max_legal_actions == 4
++    assert result.card_exposure_games == {"100": 3, "200": 2}
++    assert result.card_usage == {"100": 6}
++
++
++def test_simulation_requires_positive_game_count():
++    from ygo_ai.runner import run_random_simulation
++    with pytest.raises(ValueError, match="games must be positive"):
++        run_random_simulation(games=0)
++
++
++def test_simulation_json_writer_handles_native_numpy_info(tmp_path):
++    from ygo_ai.runner import SimulationResult, write_simulation_json
++
++    result = SimulationResult(
++        deck="tear", opponent_deck="garnet", seed_start=1,
++        games_requested=1, games_completed=1, wins=1, losses=0, draws=0,
++        unknown=0, incomplete=0, win_rate=1.0, loss_rate=0.0, draw_rate=0.0,
++        average_decisions=5.0, max_decisions=5, max_legal_actions=3,
++        card_exposure_games={"123": 1}, card_usage={"123": 2},
++        games=[{"terminal_info": {"winner": np.asarray([0])}}],
++    )
++    path = tmp_path / "nested" / "report.json"
++    write_simulation_json(result, path)
++    import json
++    saved = json.loads(path.read_text(encoding="utf-8"))
++    assert saved["wins"] == 1
++    assert saved["games"][0]["terminal_info"]["winner"] == "[0]"
+diff --git a/ygo_ai/README.md b/ygo_ai/README.md
+index cd85588..170e316 100644
+--- a/ygo_ai/README.md
++++ b/ygo_ai/README.md
+@@ -40,3 +40,24 @@ This is an integration smoke-test agent, not a learning model. It has no neural
+ network, replay buffer, PPO implementation, or training loop. Its purpose is
+ to prove that our code can consume observations, select only legal actions,
+ complete a duel, and retrieve the terminal result.
++
++## Run a simulation batch
++
++Run 100 independent duels with consecutive seeds:
++
++```bash
++python -m ygo_ai.simulate --deck tear --opponent-deck garnet \
++    --games 100 --seed-start 42 --output results/tear_vs_garnet.json
++```
++
++The console prints aggregate outcomes, rates, decision counts, the maximum
++number of legal action candidates seen, and card exposure/usage totals. The
++optional JSON file also contains every individual game's result. Exposure is
++the number of games in which one of our own card identities was visible in
++the player's observations; usage counts selected actions associated with one
++of those own card identities in the canonical action decoder. Actions without an associated card ID are not
++included in per-card usage.
++
++Unknown terminal winners and decision-limit exits are reported separately;
++they are not silently counted as draws. Win/loss/draw rates use only resolved
++games.
+diff --git a/ygo_ai/__init__.py b/ygo_ai/__init__.py
+index b0a1415..1a27695 100644
+--- a/ygo_ai/__init__.py
++++ b/ygo_ai/__init__.py
+@@ -2,12 +2,21 @@
+ 
+ from .agent import RandomLegalAgent, legal_action_indices
+ from .rewards import terminal_reward
+-from .runner import DuelResult, run_random_duel
++from .runner import (
++    DuelResult,
++    SimulationResult,
++    run_random_duel,
++    run_random_simulation,
++    write_simulation_json,
++)
+ 
+ __all__ = [
+     "RandomLegalAgent",
+     "legal_action_indices",
+     "terminal_reward",
+     "DuelResult",
++    "SimulationResult",
+     "run_random_duel",
++    "run_random_simulation",
++    "write_simulation_json",
+ ]
+diff --git a/ygo_ai/runner.py b/ygo_ai/runner.py
+index 0fe74fe..fb2adaf 100644
+--- a/ygo_ai/runner.py
++++ b/ygo_ai/runner.py
+@@ -1,14 +1,16 @@
+-"""Run a single player-controlled duel against ygo-env's built-in bot."""
++"""Run single duels and aggregate reproducible simulation batches."""
+ 
+ from __future__ import annotations
+ 
++from collections import Counter
+ from dataclasses import asdict, dataclass
++from pathlib import Path
+ from typing import Any
++import json
+ 
+ import numpy as np
+ 
+-
+-from .agent import RandomLegalAgent
++from .agent import RandomLegalAgent, legal_action_indices
+ from .rewards import terminal_reward
+ 
+ 
+@@ -17,17 +19,47 @@ class DuelResult:
+     deck: str
+     opponent_deck: str
+     seed: int
++    ai_player: int
+     decisions: int
+     outcome: str
+     winner_player: int | None
+     reward: float | None
+     win_reason: int | None
++    max_legal_actions: int
++    card_exposure: list[str]
++    card_usage: dict[str, int]
+     terminal_info: dict[str, Any]
+ 
+     def to_dict(self) -> dict[str, Any]:
+         return asdict(self)
+ 
+ 
++@dataclass(frozen=True)
++class SimulationResult:
++    deck: str
++    opponent_deck: str
++    seed_start: int
++    games_requested: int
++    games_completed: int
++    wins: int
++    losses: int
++    draws: int
++    unknown: int
++    incomplete: int
++    win_rate: float | None
++    loss_rate: float | None
++    draw_rate: float | None
++    average_decisions: float
++    max_decisions: int
++    max_legal_actions: int
++    card_exposure_games: dict[str, int]
++    card_usage: dict[str, int]
++    games: list[dict[str, Any]]
++
++    def to_dict(self) -> dict[str, Any]:
++        return asdict(self)
++
++
+ def _info_int(info: dict[str, Any], key: str) -> int | None:
+     if key not in info:
+         return None
+@@ -37,6 +69,40 @@ def _info_int(info: dict[str, Any], key: str) -> int | None:
+     return int(value.reshape(-1)[0])
+ 
+ 
++def _observe_cards(observation: dict[str, np.ndarray]) -> set[str]:
++    """Return currently visible card IDs, using ygo-env's canonical decoder."""
++    if "cards_" not in observation:
++        return set()
++    from ygoenv.decoding import decode_cards
++
++    # The canonical decoder normalizes legacy scale bytes in-place; keep the
++    # live observation untouched for the policy.
++    cards = np.asarray(observation["cards_"]).copy()
++    if cards.ndim == 3:
++        cards = cards[0]
++    return {
++        str(card.card_id)
++        for card in decode_cards(cards)
++        if card.card_id is not None and card.owner == "me"
++    }
++
++
++def _selected_card_id(observation: dict[str, np.ndarray], action_index: int) -> str | None:
++    """Resolve the selected action's associated card, if it has one."""
++    if "actions_" not in observation or "cards_" not in observation:
++        return None
++    from ygoenv.decoding import decode_actions
++
++    actions = np.asarray(observation["actions_"])
++    if actions.ndim == 3:
++        actions = actions[0]
++    decoded = decode_actions(actions)
++    if action_index >= len(decoded):
++        return None
++    card_id = decoded[action_index].card_id
++    return str(card_id) if card_id is not None else None
++
++
+ def run_random_duel(
+     deck: str = "tear",
+     opponent_deck: str = "garnet",
+@@ -45,19 +111,17 @@ def run_random_duel(
+     max_decisions: int = 2000,
+     ai_player: int = 0,
+ ) -> DuelResult:
+-    """Play one complete duel with a random-legal agent versus the built-in bot.
++    """Play one duel with a random-legal agent versus the built-in bot.
+ 
+-    ``winner_player`` is the engine's absolute player index (0 or 1). A value
+-    of -1 from the engine is treated as unknown, not automatically as a draw:
+-    the current engine interface does not yet expose a distinct draw signal.
++    A missing winner is classified as unknown, never assumed to be a draw.
++    Card exposure counts distinct visible card IDs over the duel; usage counts
++    selected actions that are associated with a card ID in the decoder.
+     """
+     if max_decisions <= 0:
+         raise ValueError("max_decisions must be positive")
+     if ai_player not in (0, 1):
+         raise ValueError("ai_player must be 0 or 1")
+ 
+-    # Import lazily so the pure agent/reward utilities remain usable without
+-    # importing the native simulator stack.
+     from ygoenv import GameMode, OpponentMode, YGOEnv
+ 
+     env = YGOEnv(
+@@ -76,13 +140,25 @@ def run_random_duel(
+     )
+     agent = RandomLegalAgent(seed=seed)
+     decisions = 0
++    max_actions = 0
++    exposed: set[str] = set()
++    usage: Counter[str] = Counter()
+     terminal_info: dict[str, Any] = {}
+     done = False
+ 
+     try:
+         observation = env.obs
+         while decisions < max_decisions:
++            exposed.update(_observe_cards(observation))
++            candidates = legal_action_indices(observation, env_index=0)
++            max_actions = max(max_actions, int(candidates.size))
+             action = agent.select_action(observation, env_index=0)
++            selected_card = _selected_card_id(observation, action)
++            # Count only cards already identified as belonging to our deck.
++            # Target-selection actions can otherwise refer to an opponent card.
++            if selected_card is not None and selected_card in exposed:
++                usage[selected_card] += 1
++
+             observation, _, terminated, truncated, infos = env.step(
+                 np.asarray([action], dtype=np.int32)
+             )
+@@ -90,44 +166,97 @@ def run_random_duel(
+             terminal_info = infos[0] if infos else {}
+             if bool(terminated[0]) or bool(truncated[0]):
+                 done = True
++                exposed.update(_observe_cards(observation))
+                 break
+     finally:
+         env.close()
+ 
+-    if not done:
+-        return DuelResult(
+-            deck=deck,
+-            opponent_deck=opponent_deck,
+-            seed=seed,
+-            decisions=decisions,
+-            outcome="incomplete",
+-            winner_player=None,
+-            reward=None,
+-            win_reason=_info_int(terminal_info, "win_reason"),
+-            terminal_info=terminal_info,
+-        )
+-
+-    winner = _info_int(terminal_info, "winner")
++    winner = _info_int(terminal_info, "winner") if done else None
+     win_reason = _info_int(terminal_info, "win_reason")
+-    if winner == ai_player:
+-        outcome = "win"
+-        reward = terminal_reward("win")
++    if not done:
++        outcome, reward = "incomplete", None
++    elif winner == ai_player:
++        outcome, reward = "win", terminal_reward("win")
+     elif winner == 1 - ai_player:
+-        outcome = "loss"
+-        reward = terminal_reward("loss")
++        outcome, reward = "loss", terminal_reward("loss")
+     else:
+-        # Do not mistake a timeout or missing winner field for a genuine draw.
+-        outcome = "unknown"
+-        reward = None
++        outcome, reward = "unknown", None
+ 
+     return DuelResult(
+         deck=deck,
+         opponent_deck=opponent_deck,
+         seed=seed,
++        ai_player=ai_player,
+         decisions=decisions,
+         outcome=outcome,
+         winner_player=winner if winner in (0, 1) else None,
+         reward=reward,
+         win_reason=win_reason,
++        max_legal_actions=max_actions,
++        card_exposure=sorted(exposed),
++        card_usage=dict(sorted(usage.items())),
+         terminal_info=terminal_info,
+     )
++
++
++def run_random_simulation(
++    deck: str = "tear",
++    opponent_deck: str = "garnet",
++    *,
++    games: int = 100,
++    seed_start: int = 42,
++    max_decisions: int = 2000,
++    ai_player: int = 0,
++) -> SimulationResult:
++    """Run a reproducible sequence of independent random-agent duels."""
++    if games <= 0:
++        raise ValueError("games must be positive")
++    results = [
++        run_random_duel(
++            deck,
++            opponent_deck,
++            seed=seed_start + i,
++            max_decisions=max_decisions,
++            ai_player=ai_player,
++        )
++        for i in range(games)
++    ]
++
++    counts = Counter(result.outcome for result in results)
++    wins, losses, draws = counts["win"], counts["loss"], counts["draw"]
++    resolved = wins + losses + draws
++    exposure_games: Counter[str] = Counter()
++    usage_total: Counter[str] = Counter()
++    for result in results:
++        exposure_games.update(result.card_exposure)
++        usage_total.update(result.card_usage)
++
++    decisions = [result.decisions for result in results]
++    return SimulationResult(
++        deck=deck,
++        opponent_deck=opponent_deck,
++        seed_start=seed_start,
++        games_requested=games,
++        games_completed=sum(result.outcome not in ("incomplete",) for result in results),
++        wins=wins,
++        losses=losses,
++        draws=draws,
++        unknown=counts["unknown"],
++        incomplete=counts["incomplete"],
++        win_rate=(wins / resolved) if resolved else None,
++        loss_rate=(losses / resolved) if resolved else None,
++        draw_rate=(draws / resolved) if resolved else None,
++        average_decisions=float(np.mean(decisions)) if decisions else 0.0,
++        max_decisions=max(decisions, default=0),
++        max_legal_actions=max((r.max_legal_actions for r in results), default=0),
++        card_exposure_games=dict(sorted(exposure_games.items())),
++        card_usage=dict(sorted(usage_total.items())),
++        games=[result.to_dict() for result in results],
++    )
++
++
++def write_simulation_json(result: SimulationResult, output_path: str | Path) -> None:
++    """Write the complete summary and per-game records as formatted JSON."""
++    path = Path(output_path)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_text(json.dumps(result.to_dict(), indent=2, default=str), encoding="utf-8")
+diff --git a/ygo_ai/simulate.py b/ygo_ai/simulate.py
+new file mode 100644
+index 0000000..96c6f17
+--- /dev/null
++++ b/ygo_ai/simulate.py
+@@ -0,0 +1,45 @@
++"""CLI for reproducible random-agent simulation batches."""
++
++from __future__ import annotations
++
++import argparse
++import json
++
++from .runner import run_random_simulation, write_simulation_json
++
++
++def main() -> None:
++    parser = argparse.ArgumentParser(
++        description="Run a batch of random-legal Yu-Gi-Oh duels against the built-in bot"
++    )
++    parser.add_argument("--deck", default="tear", help="player deck name (without .ydk)")
++    parser.add_argument("--opponent-deck", default="garnet", help="opponent deck name")
++    parser.add_argument("--games", type=int, default=100, help="number of duels to run")
++    parser.add_argument("--seed-start", type=int, default=42, help="first game seed")
++    parser.add_argument("--max-decisions", type=int, default=2000)
++    parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
++    parser.add_argument(
++        "--output",
++        help="optional path for the full JSON report, including per-game results",
++    )
++    args = parser.parse_args()
++
++    result = run_random_simulation(
++        deck=args.deck,
++        opponent_deck=args.opponent_deck,
++        games=args.games,
++        seed_start=args.seed_start,
++        max_decisions=args.max_decisions,
++        ai_player=args.ai_player,
++    )
++    if args.output:
++        write_simulation_json(result, args.output)
++
++    summary = result.to_dict()
++    summary.pop("games")
++    summary["output"] = args.output
++    print(json.dumps(summary, indent=2))
++
++
++if __name__ == "__main__":
++    main()

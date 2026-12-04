@@ -90,3 +90,108 @@ clean:
 	rm -rf scripts/script
 	rm -rf $(SCRIPTS_DIR)
 	rm -rf assets/locale/en assets/locale/zh
+
+
+PYTHON          ?= python3
+YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
+
+RUNS_DIR        := $(CURDIR)/runs
+STAGE1_DIR      := $(RUNS_DIR)/stage1_ddd
+
+# Training
+TRAIN_GAMES      ?= 500
+OPPONENT         ?= garnet
+TRAIN_SEED       ?= 0
+GAMES_PER_UPDATE ?= 10
+CHECKPOINT_EVERY ?= 100
+
+DECK             ?= DDD
+
+# Evaluation
+EVAL_GAMES       ?= 200
+EVAL_SEED        ?= 30000
+
+STAGE1_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
+
+# ===== AI training =====
+.PHONY: training evaluation
+
+training:
+	@mkdir -p "$(STAGE1_DIR)"
+	@if [ -f "$(STAGE1_CHECKPOINT)" ]; then \
+		echo "Resuming training from $(STAGE1_CHECKPOINT)"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games $(TRAIN_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(STAGE1_DIR)" \
+			--resume "$(STAGE1_CHECKPOINT)"; \
+	else \
+		echo "Starting training from scratch"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games $(TRAIN_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(STAGE1_DIR)"; \
+	fi
+
+# ===== AI evaluation =====
+eval:
+	@mkdir -p "$(STAGE1_DIR)"
+	@echo "Running stochastic evaluation..."
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--deck $(DECK) \
+		--opponent-deck $(OPPONENT) \
+		--games $(EVAL_GAMES) \
+		--seed-start $(EVAL_SEED) \
+		--summary-only \
+		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_stochastic.json"
+
+	@echo "Running deterministic evaluation..."
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--deck $(DECK) \
+		--opponent-deck $(OPPONENT) \
+		--games $(EVAL_GAMES) \
+		--seed-start $(EVAL_SEED) \
+		--deterministic \
+		--summary-only \
+		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
+
+
+# ===== Individual evaluation traces =====
+EVAL_TRACE_GAMES ?= 10
+EVAL_TRACE_SEED ?= 60009
+EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
+
+# ===== Individual evaluation games with traces =====
+eval-traces:
+	@mkdir -p "$(EVAL_TRACE_DIR)"
+	@echo "Running $(EVAL_TRACE_GAMES) individual evaluation games..."
+	@for i in $$(seq 1 $(EVAL_TRACE_GAMES)); do \
+		seed=$$(($(EVAL_TRACE_SEED) + i - 1)); \
+		game=$$(printf "%03d" $$i); \
+		echo ""; \
+		echo "===== Evaluation game $$game (seed $$seed) ====="; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+			--checkpoint "$(STAGE1_CHECKPOINT)" \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games 1 \
+			--seed-start $$seed \
+			--deterministic \
+			--trace-dir "$(EVAL_TRACE_DIR)"; \
+	done
+	@echo ""
+	@echo "Evaluation traces saved in $(EVAL_TRACE_DIR)"
+
+
+clean-eval-traces:
+	rm -rf "$(EVAL_TRACE_DIR)"

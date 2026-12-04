@@ -1912,10 +1912,11 @@ namespace ygopro
           "obs:h_actions_"_.Bind(
               Spec<uint8_t>({conf["n_history_actions"_], n_action_feats + 2})),
           "obs:mask_"_.Bind(Spec<uint8_t>({conf["max_cards"_] * 2, 27})),
-          "info:num_options"_.Bind(Spec<int>({}, {0, conf["max_options"_] - 1})),
-          "info:to_play"_.Bind(Spec<int>({}, {0, 1})),
-          "info:is_selfplay"_.Bind(Spec<int>({}, {0, 1})),
-          "info:win_reason"_.Bind(Spec<int>({}, {-1, 1})),
+          "info:num_options"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, conf["max_options"_] - 1})),
+          "info:to_play"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, 1})),
+          "info:is_selfplay"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, 1})),
+          "info:win_reason"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{-1, 1})),
+          "info:winner"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{-1, 1})),
           "info:step_time"_.Bind(Spec<double>({2})),
           "info:deck"_.Bind(Spec<int>({2})),
           // ADD THIS LINE
@@ -1932,7 +1933,7 @@ namespace ygopro
     static decltype(auto) ActionSpec(const Config &conf)
     {
       return MakeDict(
-          "action"_.Bind(Spec<int>({}, {0, conf["max_options"_] - 1})));
+          "action"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, conf["max_options"_] - 1})));
     }
   };
 
@@ -3103,6 +3104,7 @@ namespace ygopro
       state["info:to_play"_] = int(to_play_);
       state["info:is_selfplay"_] = int(play_mode_ == kSelfPlay);
       state["info:win_reason"_] = win_reason;
+      state["info:winner"_] = winner_ <= 1 ? int(winner_) : -1;
       if (reward != 0.0)
       {
         state["info:step_time"_][0] = 0;
@@ -3596,7 +3598,7 @@ namespace ygopro
               {
                 card_id = c_get_card_id(c.code_);
               }
-              _set_obs_card_(f_cards, offset, c, hide);
+              _set_obs_card_(f_cards, offset, c, hide, card_id);
               offset++;
 
               spec_infos[spec] = {static_cast<uint16_t>(offset), card_id};
@@ -3700,7 +3702,7 @@ namespace ygopro
               {
                 card_id = c_get_card_id(c.code_);
               }
-              _set_obs_mask_(mask, offset, c, hide);
+              _set_obs_mask_(mask, offset, c, hide, card_id);
               offset++;
 
               spec_infos[spec] = {static_cast<uint16_t>(offset), card_id};
@@ -4144,6 +4146,7 @@ namespace ygopro
         {
           card_id = c_get_card_id(c.code_);
         }
+        return card_id;
       }
       return c_get_card_id(get_card_code(player, loc, seq));
     }
@@ -7319,6 +7322,7 @@ namespace ygopro
       state["info:to_play"_] = 1;
       state["info:is_selfplay"_] = 1;
       state["info:win_reason"_] = 1;
+      state["info:winner"_] = -1;
       state["info:num_options"_] = 1;
       state["obs:global_"_][22] = uint8_t(1);
     }

@@ -1,0 +1,28 @@
+--- a/ygoenv/ygoenv/ygopro/ygopro.h
++++ b/ygoenv/ygoenv/ygopro/ygopro.h
+@@ -3596,7 +3596,7 @@
+               {
+                 card_id = c_get_card_id(c.code_);
+               }
+-              _set_obs_card_(f_cards, offset, c, hide);
++              _set_obs_card_(f_cards, offset, c, hide, card_id);
+               offset++;
+ 
+               spec_infos[spec] = {static_cast<uint16_t>(offset), card_id};
+@@ -3700,7 +3700,7 @@
+               {
+                 card_id = c_get_card_id(c.code_);
+               }
+-              _set_obs_mask_(mask, offset, c, hide);
++              _set_obs_mask_(mask, offset, c, hide, card_id);
+               offset++;
+ 
+               spec_infos[spec] = {static_cast<uint16_t>(offset), card_id};
+@@ -4144,6 +4144,7 @@
+         {
+           card_id = c_get_card_id(c.code_);
+         }
++        return card_id;
+       }
+       return c_get_card_id(get_card_code(player, loc, seq));
+     }
