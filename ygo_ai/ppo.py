@@ -246,6 +246,7 @@ class PPOTrainer:
 
         # Keep counts of the shaping events for diagnostics and training logs.
         reward_events = {
+            "oracle_king_darc_summons": 0,
             "machinex_to_gy": 0,
             "machinex_banished": 0,
             "attacks_weaker": 0,
@@ -622,6 +623,7 @@ class PPOTrainer:
                         for episode in batch_episodes
                     )
                     for event_name in (
+                        "oracle_king_darc_summons",
                         "machinex_to_gy",
                         "machinex_banished",
                         "attacks_weaker",
