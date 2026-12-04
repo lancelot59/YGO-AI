@@ -23,9 +23,11 @@ ORACLE_KING_DARC_CARD_ID = "79559912"
 # Reward for successfully summoning Oracle King d'Arc from the Extra Deck.
 ORACLE_KING_DARC_SUMMON_REWARD = 0.30
 
-# Machinex location penalties
+# Location penalties for both protected Extra Deck monsters
 MACHINEX_TO_GY_REWARD = -1.0
 MACHINEX_BANISHED_REWARD = -1.0
+ORACLE_KING_DARC_TO_GY_REWARD = -1.0
+ORACLE_KING_DARC_BANISHED_REWARD = -1.0
 
 # Attack reward values
 ATTACK_WEAKER_MONSTER_REWARD = 0.05
@@ -220,6 +222,8 @@ def transition_reward(
         "oracle_king_darc_summons": 0,
         "machinex_to_gy": 0,
         "machinex_banished": 0,
+        "oracle_king_darc_to_gy": 0,
+        "oracle_king_darc_banished": 0,
         "attacks_weaker": 0,
         "direct_attacks": 0,
         "attacks_stronger": 0,
@@ -250,11 +254,27 @@ def transition_reward(
         - previous_locations[(MACHINEX_CARD_ID, "Banished")],
     )
 
+    # Apply the same location penalties to Oracle King d'Arc.
+    events["oracle_king_darc_to_gy"] = max(
+        0,
+        current_locations[(ORACLE_KING_DARC_CARD_ID, "Graveyard")]
+        - previous_locations[(ORACLE_KING_DARC_CARD_ID, "Graveyard")],
+    )
+    events["oracle_king_darc_banished"] = max(
+        0,
+        current_locations[(ORACLE_KING_DARC_CARD_ID, "Banished")]
+        - previous_locations[(ORACLE_KING_DARC_CARD_ID, "Banished")],
+    )
+
     reward = (
         events["oracle_king_darc_summons"]
         * ORACLE_KING_DARC_SUMMON_REWARD
         + events["machinex_to_gy"] * MACHINEX_TO_GY_REWARD
         + events["machinex_banished"] * MACHINEX_BANISHED_REWARD
+        + events["oracle_king_darc_to_gy"]
+        * ORACLE_KING_DARC_TO_GY_REWARD
+        + events["oracle_king_darc_banished"]
+        * ORACLE_KING_DARC_BANISHED_REWARD
     )
 
     attack_reward, attack_events = attack_event_rewards(
