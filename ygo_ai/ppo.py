@@ -246,10 +246,13 @@ class PPOTrainer:
 
         # Keep counts of the shaping events for diagnostics and training logs.
         reward_events = {
-            "extra_deck_summons": 0,
-            "machinex_summons": 0,
             "machinex_to_gy": 0,
             "machinex_banished": 0,
+            "attacks_weaker": 0,
+            "direct_attacks": 0,
+            "attacks_stronger": 0,
+            "zero_atk_attacks": 0,
+            "equal_stat_attacks": 0,
         }
 
         shaped_reward_total = 0.0
@@ -282,6 +285,10 @@ class PPOTrainer:
             step_reward, step_events, previous_locations = transition_reward(
                 previous_locations,
                 observation,
+                battle_events=terminal_info.get("battle_events"),
+                battle_event_count=terminal_info.get(
+                    "battle_event_count"
+                ),
             )
 
             rewards[-1] += step_reward
@@ -615,10 +622,13 @@ class PPOTrainer:
                         for episode in batch_episodes
                     )
                     for event_name in (
-                        "extra_deck_summons",
-                        "machinex_summons",
                         "machinex_to_gy",
                         "machinex_banished",
+                        "attacks_weaker",
+                        "direct_attacks",
+                        "attacks_stronger",
+                        "zero_atk_attacks",
+                        "equal_stat_attacks",
                     )
                 }
 
