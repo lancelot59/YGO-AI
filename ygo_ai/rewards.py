@@ -19,11 +19,15 @@ REWARD_BY_OUTCOME: dict[Outcome, float] = {
 # Deus Machinex
 MACHINEX_CARD_ID = "46593546"
 
-# Event reward values
-EXTRA_DECK_SUMMON_REWARD = 0.10
-MACHINEX_SUMMON_REWARD = 0.30
+# Machinex location penalties
 MACHINEX_TO_GY_REWARD = -1.0
 MACHINEX_BANISHED_REWARD = -1.0
+
+# Attack reward values
+ATTACK_WEAKER_MONSTER_REWARD = 0.05
+DIRECT_ATTACK_REWARD = 0.10
+ATTACK_STRONGER_MONSTER_PENALTY = -0.50
+ZERO_ATK_ATTACK_PENALTY = -0.50
 
 
 def terminal_reward(outcome: Outcome) -> float:
@@ -99,11 +103,101 @@ def _count_location_transition(
     return min(source_left, destination_entered)
 
 
+def attack_event_rewards(
+    battle_events,
+    battle_event_count,
+) -> tuple[float, dict[str, int]]:
+    """Calculate rewards from resolved battles made by our monsters.
+
+    Each event contains:
+        attacker_atk
+        defender_atk
+        defender_def
+        defender_is_defense
+        has_target
+    """
+    events = {
+        "attacks_weaker": 0,
+        "direct_attacks": 0,
+        "attacks_stronger": 0,
+        "zero_atk_attacks": 0,
+        "equal_stat_attacks": 0,
+    }
+
+    if battle_events is None or battle_event_count is None:
+        return 0.0, events
+
+    rows = np.asarray(battle_events)
+
+    # Native info may retain a leading single-environment dimension.
+    if rows.ndim == 3:
+        if rows.shape[0] != 1:
+            raise ValueError(
+                "attack_event_rewards expects one environment"
+            )
+        rows = rows[0]
+
+    # The C++ wrapper exports a flat fixed-size event array.
+    if rows.ndim == 1:
+        if rows.size % 5 != 0:
+            raise ValueError(
+                f"unexpected flattened battle_events size: {rows.size}"
+            )
+        rows = rows.reshape(-1, 5)
+
+    if rows.ndim != 2 or rows.shape[1] < 5:
+        raise ValueError(
+            f"unexpected battle_events shape: {rows.shape}"
+        )
+
+    count_array = np.asarray(battle_event_count)
+    count = int(count_array.reshape(-1)[0]) if count_array.size else 0
+    count = max(0, min(count, len(rows)))
+
+    reward = 0.0
+
+    for row in rows[:count]:
+        attacker_atk = int(row[0])
+        defender_atk = int(row[1])
+        defender_def = int(row[2])
+        defender_is_defense = bool(row[3])
+        has_target = bool(row[4])
+
+        # This penalty takes priority over every other attack reward.
+        if attacker_atk == 0:
+            events["zero_atk_attacks"] += 1
+            reward += ZERO_ATK_ATTACK_PENALTY
+            continue
+
+        if not has_target:
+            events["direct_attacks"] += 1
+            reward += DIRECT_ATTACK_REWARD
+            continue
+
+        defender_stat = (
+            defender_def if defender_is_defense else defender_atk
+        )
+
+        if attacker_atk > defender_stat:
+            events["attacks_weaker"] += 1
+            reward += ATTACK_WEAKER_MONSTER_REWARD
+        elif attacker_atk < defender_stat:
+            events["attacks_stronger"] += 1
+            reward += ATTACK_STRONGER_MONSTER_PENALTY
+        else:
+            events["equal_stat_attacks"] += 1
+
+    return reward, events
+
+
 def transition_reward(
     previous_locations: Counter[tuple[str, str]],
     current_observation,
+    *,
+    battle_events=None,
+    battle_event_count=None,
 ) -> tuple[float, dict[str, int], Counter[tuple[str, str]]]:
-    """Calculate rewards from card-location changes between observations.
+    """Calculate rewards from card-location changes and resolved attacks.
 
     Returns:
         reward:
@@ -119,39 +213,14 @@ def transition_reward(
     current_locations = card_location_counts(current_observation)
 
     events = {
-        "extra_deck_summons": 0,
-        "machinex_summons": 0,
         "machinex_to_gy": 0,
         "machinex_banished": 0,
+        "attacks_weaker": 0,
+        "direct_attacks": 0,
+        "attacks_stronger": 0,
+        "zero_atk_attacks": 0,
+        "equal_stat_attacks": 0,
     }
-
-    # Count successful Extra Deck summons.
-    #
-    # A card must leave the Extra Deck and appear in our Main Monster Zone.
-    all_card_ids = {
-        card_id
-        for card_id, _ in previous_locations
-    } | {
-        card_id
-        for card_id, _ in current_locations
-    }
-
-    for card_id in all_card_ids:
-        if card_id is None:
-            continue
-
-        summoned = _count_location_transition(
-            previous_locations,
-            current_locations,
-            card_id,
-            "Extra Deck",
-            "Main Monster Zone",
-        )
-
-        events["extra_deck_summons"] += summoned
-
-        if card_id == MACHINEX_CARD_ID:
-            events["machinex_summons"] += summoned
 
     # Count Machinex entering the Graveyard.
     events["machinex_to_gy"] = max(
@@ -168,10 +237,15 @@ def transition_reward(
     )
 
     reward = (
-        events["extra_deck_summons"] * EXTRA_DECK_SUMMON_REWARD
-        + events["machinex_summons"] * MACHINEX_SUMMON_REWARD
-        + events["machinex_to_gy"] * MACHINEX_TO_GY_REWARD
+        events["machinex_to_gy"] * MACHINEX_TO_GY_REWARD
         + events["machinex_banished"] * MACHINEX_BANISHED_REWARD
     )
+
+    attack_reward, attack_events = attack_event_rewards(
+        battle_events,
+        battle_event_count,
+    )
+    reward += attack_reward
+    events.update(attack_events)
 
     return reward, events, current_locations
