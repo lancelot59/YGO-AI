@@ -1882,6 +1882,9 @@ namespace ygopro
     }
   };
 
+  constexpr int kMaxBattleEventsPerStep = 8;
+  constexpr int kBattleEventFields = 5;
+
   class YGOProEnvFns
   {
   public:
@@ -1917,6 +1920,8 @@ namespace ygopro
           "info:is_selfplay"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, 1})),
           "info:win_reason"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{-1, 1})),
           "info:winner"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{-1, 1})),
+          "info:battle_event_count"_.Bind(Spec<int>(std::vector<int>{}, std::tuple<int, int>{0, kMaxBattleEventsPerStep})),
+          "info:battle_events"_.Bind(Spec<int>({kMaxBattleEventsPerStep * kBattleEventFields})),
           "info:step_time"_.Bind(Spec<double>({2})),
           "info:deck"_.Bind(Spec<int>({2})),
           // ADD THIS LINE
@@ -2154,6 +2159,17 @@ namespace ygopro
     bool verbose_ = false;
 
     PlayerId ai_player_;
+
+    struct BattleEvent
+    {
+      int32_t attacker_atk;
+      int32_t defender_atk;
+      int32_t defender_def;
+      int32_t defender_is_defense;
+      int32_t has_target;
+    };
+
+    std::vector<BattleEvent> battle_events_this_step_;
 
     intptr_t pduel_ = 0;
     std::unique_ptr<Player> players_[2]; //  abstract class must be pointer
@@ -2937,6 +2953,9 @@ namespace ygopro
 
     void step(int idx)
     {
+      // Battle events belong to the transition caused by this action.
+      battle_events_this_step_.clear();
+
       // Track whether the agent chose the terminal/end-turn action
       last_action_was_termination_ =
           !legal_actions_.empty() &&
@@ -3105,6 +3124,27 @@ namespace ygopro
       state["info:is_selfplay"_] = int(play_mode_ == kSelfPlay);
       state["info:win_reason"_] = win_reason;
       state["info:winner"_] = winner_ <= 1 ? int(winner_) : -1;
+
+      state["info:battle_event_count"_] =
+          static_cast<int>(battle_events_this_step_.size());
+
+      auto &battle_events = state["info:battle_events"_];
+      for (int i = 0; i < kMaxBattleEventsPerStep * kBattleEventFields; ++i)
+      {
+        battle_events[i] = 0;
+      }
+
+      for (int i = 0; i < static_cast<int>(battle_events_this_step_.size()); ++i)
+      {
+        const auto &event = battle_events_this_step_[i];
+        const int offset = i * kBattleEventFields;
+        battle_events[offset + 0] = event.attacker_atk;
+        battle_events[offset + 1] = event.defender_atk;
+        battle_events[offset + 2] = event.defender_def;
+        battle_events[offset + 3] = event.defender_is_defense;
+        battle_events[offset + 4] = event.has_target;
+      }
+
       if (reward != 0.0)
       {
         state["info:step_time"_][0] = 0;
@@ -5757,11 +5797,6 @@ namespace ygopro
       }
       else if (msg_ == MSG_BATTLE)
       {
-        if (!verbose_)
-        {
-          dp_ = dl_;
-          return;
-        }
         auto attacker = read_u32();
         auto aa = read_u32();
         auto ad = read_u32();
@@ -5779,6 +5814,29 @@ namespace ygopro
         auto tloc = (target >> 8) & 0xff;
         auto tseq = (target >> 16) & 0xff;
         auto tpos = (target >> 24) & 0xff;
+
+        // Record only attacks made by the learning agent.
+        // The battle message contains the resolved target and battle stats.
+        if (
+            ac == ai_player_ &&
+            battle_events_this_step_.size() <
+                static_cast<size_t>(kMaxBattleEventsPerStep))
+        {
+          BattleEvent event{
+              static_cast<int32_t>(aa),
+              static_cast<int32_t>(da),
+              static_cast<int32_t>(dd),
+              (tpos & (POS_FACEUP_DEFENSE | POS_FACEDOWN_DEFENSE)) != 0,
+              target != 0,
+          };
+          battle_events_this_step_.push_back(event);
+        }
+
+        // Consume the message payload even when verbose output is disabled.
+        if (!verbose_)
+        {
+          return;
+        }
 
         Card acard = get_card(ac, aloc, aseq);
         Card tcard;
