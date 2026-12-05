@@ -78,7 +78,8 @@ def format_trace(trace: dict[str, Any], card_names: dict[str, str]) -> str:
         raise ValueError("Trace does not contain a valid 'steps' array.")
 
     output: list[str] = []
-    for decision_number, step in enumerate(steps, start=1):
+    decision_number = 0
+    for step in steps:
         if not isinstance(step, dict):
             continue
 
@@ -87,6 +88,35 @@ def format_trace(trace: dict[str, Any], card_names: dict[str, str]) -> str:
         legal_actions = before.get("legal_actions") or []
         probabilities = policy.get("legal_action_probabilities") or []
 
+        selected_slot = policy.get("selected_slot")
+        try:
+            selected_slot = int(selected_slot)
+        except (TypeError, ValueError):
+            selected_slot = None
+
+        # Placement choices are usually low-level board-position selections
+        # and add substantial noise to the decision log. Skip the entire
+        # decision when SELECT_PLACE was the action actually selected.
+        selected_action = next(
+            (
+                action for action in legal_actions
+                if isinstance(action, dict)
+                and action.get("slot") is not None
+                and str(action.get("slot")) == str(selected_slot)
+            ),
+            None,
+        )
+        if selected_action is not None:
+            selected_decoded = selected_action.get("decoded") or {}
+            selected_action_name = (
+                selected_decoded.get("act_name")
+                or selected_decoded.get("msg_name")
+            )
+            if selected_action_name == "SELECT_PLACE":
+                continue
+
+        decision_number += 1
+
         probability_by_slot: dict[int, Any] = {}
         for entry in probabilities:
             if isinstance(entry, dict) and "slot" in entry:
@@ -94,12 +124,6 @@ def format_trace(trace: dict[str, Any], card_names: dict[str, str]) -> str:
                     probability_by_slot[int(entry["slot"])] = entry.get("probability")
                 except (TypeError, ValueError):
                     continue
-
-        selected_slot = policy.get("selected_slot")
-        try:
-            selected_slot = int(selected_slot)
-        except (TypeError, ValueError):
-            selected_slot = None
 
         actions: list[tuple[bool, float, str, str]] = []
         for action in legal_actions:
