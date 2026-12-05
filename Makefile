@@ -96,16 +96,16 @@ PYTHON          ?= python3
 YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
 
 RUNS_DIR        := $(CURDIR)/runs
-STAGE1_DIR      := $(RUNS_DIR)/stage1_ddd
+STAGE1_DIR      := $(RUNS_DIR)/stage1_Dracotail
 
 # Training
-TRAIN_GAMES      ?= 500
+TRAIN_GAMES      ?= 10000
 OPPONENT         ?= garnet
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 
-DECK             ?= DDD
+DECK             ?= Dracotail
 
 # Evaluation
 EVAL_GAMES       ?= 200
@@ -164,6 +164,19 @@ eval:
 		--deterministic \
 		--summary-only \
 		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
+
+# ===== Random baseline evaluation =====
+RANDOM_EVAL_OUTPUT ?= $(STAGE1_DIR)/evaluation_$(OPPONENT)_random.json
+
+eval-random:
+	@mkdir -p "$(STAGE1_DIR)"
+	@echo "Running random-action baseline evaluation..."
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.simulate \
+		--deck $(DECK) \
+		--opponent-deck $(OPPONENT) \
+		--games $(EVAL_GAMES) \
+		--seed-start $(EVAL_SEED) \
+		--output "$(RANDOM_EVAL_OUTPUT)"
 
 
 # ===== Individual evaluation traces =====
