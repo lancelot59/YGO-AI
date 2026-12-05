@@ -96,30 +96,30 @@ PYTHON          ?= python3
 YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
 
 RUNS_DIR        := $(CURDIR)/runs
-STAGE1_DIR      := $(RUNS_DIR)/stage1_Dracotail
+STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
 
 # Training
-TRAIN_GAMES      ?= 37000
+TRAIN_GAMES      ?= 39000
 OPPONENT         ?= garnet
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
-
-DECK             ?= "witchcrafter Id"
+# "witchcrafter Id"
+DECK             ?= "Magistus Fairy Tail"
 
 # Evaluation
-EVAL_GAMES       ?= 1000
+EVAL_GAMES       ?= 200
 EVAL_SEED        ?= 30000
 
-STAGE1_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
+STAGE_CHECKPOINT ?= $(STAGE1_DIR)/checkpoint_03700.pt
 
 # ===== AI training =====
 .PHONY: training evaluation
 
 training:
 	@mkdir -p "$(STAGE1_DIR)"
-	@if [ -f "$(STAGE1_CHECKPOINT)" ]; then \
-		echo "Resuming training from $(STAGE1_CHECKPOINT)"; \
+	@if [ -f "$(STAGE_CHECKPOINT)" ]; then \
+		echo "Resuming training from $(STAGE_CHECKPOINT)"; \
 		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
 			--deck $(DECK) \
 			--opponent-deck $(OPPONENT) \
@@ -146,7 +146,7 @@ eval:
 	@mkdir -p "$(STAGE1_DIR)"
 	@echo "Running stochastic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
-		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--checkpoint "$(STAGE_CHECKPOINT)" \
 		--deck $(DECK) \
 		--opponent-deck $(OPPONENT) \
 		--games $(EVAL_GAMES) \
@@ -156,7 +156,7 @@ eval:
 
 	@echo "Running deterministic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
-		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--checkpoint "$(STAGE_CHECKPOINT)" \
 		--deck $(DECK) \
 		--opponent-deck $(OPPONENT) \
 		--games $(EVAL_GAMES) \
@@ -194,7 +194,7 @@ eval-traces:
 		echo ""; \
 		echo "===== Evaluation game $$game (seed $$seed) ====="; \
 		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
-			--checkpoint "$(STAGE1_CHECKPOINT)" \
+			--checkpoint "$(STAGE_CHECKPOINT)" \
 			--deck $(DECK) \
 			--opponent-deck $(OPPONENT) \
 			--games 1 \
@@ -213,7 +213,7 @@ eval-full:
 	@mkdir -p "$(STAGE1_DIR)"
 	@echo "Running stochastic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
-		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--checkpoint "$(STAGE_CHECKPOINT)" \
 		--deck $(DECK) \
 		--opponent-deck $(OPPONENT) \
 		--games $(EVAL_GAMES) \
@@ -222,7 +222,7 @@ eval-full:
 
 	@echo "Running deterministic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
-		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--checkpoint "$(STAGE_CHECKPOINT)" \
 		--deck $(DECK) \
 		--opponent-deck $(OPPONENT) \
 		--games $(EVAL_GAMES) \
