@@ -99,8 +99,8 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
 
 # Training
-TRAIN_GAMES      ?= 39000
-OPPONENT         ?= garnet
+TRAIN_GAMES      ?= 50000
+OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
@@ -111,7 +111,7 @@ DECK             ?= "Magistus Fairy Tail"
 EVAL_GAMES       ?= 200
 EVAL_SEED        ?= 30000
 
-STAGE_CHECKPOINT ?= $(STAGE1_DIR)/checkpoint_03700.pt
+STAGE_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
 
 # ===== AI training =====
 .PHONY: training evaluation
@@ -128,7 +128,7 @@ training:
 			--checkpoint-every $(CHECKPOINT_EVERY) \
 			--seed-start $(TRAIN_SEED) \
 			--output-dir "$(STAGE1_DIR)" \
-			--resume "$(STAGE1_CHECKPOINT)"; \
+			--resume "$(STAGE_CHECKPOINT)"; \
 	else \
 		echo "Starting training from scratch"; \
 		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
