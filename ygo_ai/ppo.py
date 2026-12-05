@@ -16,7 +16,6 @@ from torch import nn
 
 from .policy import ActionScoringPolicy, PolicyObservation
 from .rewards import (
-    card_location_counts,
     terminal_reward,
     transition_reward,
 )
@@ -240,17 +239,8 @@ class PPOTrainer:
         terminal_info: dict[str, Any] = {}
         decisions = 0
 
-        # Track the current card locations. This is updated after every
-        # environment step, so rewards are based on actual state transitions.
-        previous_locations = card_location_counts(observation)
-
         # Keep counts of the shaping events for diagnostics and training logs.
         reward_events = {
-            "oracle_king_darc_summons": 0,
-            "machinex_to_gy": 0,
-            "machinex_banished": 0,
-            "oracle_king_darc_to_gy": 0,
-            "oracle_king_darc_banished": 0,
             "attacks_weaker": 0,
             "direct_attacks": 0,
             "attacks_stronger": 0,
@@ -285,9 +275,7 @@ class PPOTrainer:
             terminal_info = infos[0] if infos else {}
 
             # Calculate event-based rewards from the state transition.
-            step_reward, step_events, previous_locations = transition_reward(
-                previous_locations,
-                observation,
+            step_reward, step_events = transition_reward(
                 battle_events=terminal_info.get("battle_events"),
                 battle_event_count=terminal_info.get(
                     "battle_event_count"
@@ -625,11 +613,6 @@ class PPOTrainer:
                         for episode in batch_episodes
                     )
                     for event_name in (
-                        "oracle_king_darc_summons",
-                        "machinex_to_gy",
-                        "machinex_banished",
-                        "oracle_king_darc_to_gy",
-                        "oracle_king_darc_banished",
                         "attacks_weaker",
                         "direct_attacks",
                         "attacks_stronger",
