@@ -99,7 +99,7 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage1_Dracotail
 
 # Training
-TRAIN_GAMES      ?= 10000
+TRAIN_GAMES      ?= 12000
 OPPONENT         ?= garnet
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
