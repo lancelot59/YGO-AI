@@ -99,16 +99,16 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage1_Dracotail
 
 # Training
-TRAIN_GAMES      ?= 12000
+TRAIN_GAMES      ?= 37000
 OPPONENT         ?= garnet
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 
-DECK             ?= Dracotail
+DECK             ?= "witchcrafter Id"
 
 # Evaluation
-EVAL_GAMES       ?= 200
+EVAL_GAMES       ?= 1000
 EVAL_SEED        ?= 30000
 
 STAGE1_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
@@ -181,7 +181,7 @@ eval-random:
 
 # ===== Individual evaluation traces =====
 EVAL_TRACE_GAMES ?= 10
-EVAL_TRACE_SEED ?= 60009
+EVAL_TRACE_SEED ?= 30000
 EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
 
 # ===== Individual evaluation games with traces =====
@@ -208,3 +208,28 @@ eval-traces:
 
 clean-eval-traces:
 	rm -rf "$(EVAL_TRACE_DIR)"
+
+eval-full:
+	@mkdir -p "$(STAGE1_DIR)"
+	@echo "Running stochastic evaluation..."
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--deck $(DECK) \
+		--opponent-deck $(OPPONENT) \
+		--games $(EVAL_GAMES) \
+		--seed-start $(EVAL_SEED) \
+		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_stochastic.json"
+
+	@echo "Running deterministic evaluation..."
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+		--checkpoint "$(STAGE1_CHECKPOINT)" \
+		--deck $(DECK) \
+		--opponent-deck $(OPPONENT) \
+		--games $(EVAL_GAMES) \
+		--seed-start $(EVAL_SEED) \
+		--deterministic \
+		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
+
+EVAL_TRACE_INPUT ?= 30071
+format-script:
+	python3 scripts/format_trace.py runs/stage1_Dracotail/eval_traces/game_$(EVAL_TRACE_INPUT).json
