@@ -166,8 +166,67 @@ class FairyTailRewardTracker:
 
     @staticmethod
     def _decode_cards(observation):
-        from ygoenv.decoding import decode_cards
-        return list(decode_cards(np.asarray(observation["cards_"])))
+        """Decode only the three target cards from the compact observation.
+
+        This intentionally avoids running the full Numba card decoder on every
+        PPO decision. The native observation stores a 1-based code-list index
+        in bytes 0-1, location in byte 2, controller-relative owner in byte 4,
+        and position in byte 5.
+        """
+        from types import SimpleNamespace
+        from ygoenv.decoding import get_code_list
+
+        rows = np.asarray(observation["cards_"])
+        if rows.ndim == 3:
+            if rows.shape[0] != 1:
+                raise ValueError("FairyTailRewardTracker expects one environment")
+            rows = rows[0]
+
+        code_list = get_code_list()
+        target_ids = {
+            TELLER_OF_FAIRY_TAILS_ID,
+            FAIRY_TAIL_WICCAT_ID,
+            FAIRY_TAIL_BALL_ID,
+        }
+        location_names = {
+            3: "Main Monster Zone",
+            4: "Spell & Trap Zone",
+        }
+        position_names = {
+            1: "face-up attack",
+            4: "face-up defense",
+            5: "face-up",
+            2: "face-down attack",
+            6: "face-down defense",
+            7: "face-down",
+        }
+
+        decoded = []
+        for row in rows:
+            location = location_names.get(int(row[2]))
+            if location is None:
+                continue
+
+            hi, lo = int(row[0]), int(row[1])
+            if hi == 0 and lo == 0:
+                continue
+            code_index = (hi << 8) | lo
+            if not 1 <= code_index <= len(code_list):
+                code_index = lo | (hi << 8)
+            if not 1 <= code_index <= len(code_list):
+                continue
+
+            card_id = str(code_list[code_index - 1])
+            if card_id not in target_ids:
+                continue
+
+            decoded.append(SimpleNamespace(
+                card_id=card_id,
+                owner="me" if int(row[4]) == 0 else "oppo",
+                location=location,
+                position=position_names.get(int(row[5])),
+            ))
+        return decoded
 
     @staticmethod
     def _global_state(observation) -> tuple[int, int]:
