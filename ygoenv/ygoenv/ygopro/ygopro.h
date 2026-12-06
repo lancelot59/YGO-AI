@@ -456,6 +456,7 @@ namespace ygopro
       {221, "On [%ls], Activate Trigger Effect of [%ls]?"},
       {222, "Activate Trigger Effect?"},
       {221, "On [%ls], Activate Trigger Effect of [%ls]?"},
+      {1214, "No"},
       {1621, "Attack Negated"},
       {1622, "[%ls] Missed timing"}};
 
@@ -742,8 +743,15 @@ namespace ygopro
     return "unknown";                                  \
   }
 
-  static const ankerl::unordered_dense::map<int, uint8_t> system_string2id =
-      make_ids(system_strings, 16);
+  static const ankerl::unordered_dense::map<int, uint8_t> system_string2id = [] {
+    // Preserve all existing feature IDs: 1214 was missing from the original map,
+    // so assign it the next unused ID rather than shifting later entries.
+    auto stable_strings = system_strings;
+    stable_strings.erase(1214);
+    auto ids = make_ids(stable_strings, 16);
+    ids[1214] = static_cast<uint8_t>(16 + ids.size());
+    return ids;
+  }();
   DEFINE_X_TO_ID_FUN(system_string_to_id, system_string2id)
 
   static const std::map<uint8_t, std::string> location2str = {
