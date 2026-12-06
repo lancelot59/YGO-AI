@@ -104,8 +104,8 @@ OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
-# "witchcrafter Id"
-DECK             ?= "Magistus Fairy Tail"
+# "Magistus Fairy Tail"
+DECK             ?= "witchcrafter Id"
 
 # Evaluation
 EVAL_GAMES       ?= 200
@@ -232,4 +232,6 @@ eval-full:
 
 EVAL_TRACE_INPUT ?= 30071
 format-script:
-	python3 scripts/format_trace.py runs/stage1_Dracotail/eval_traces/game_$(EVAL_TRACE_INPUT).json
+	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces/game_$(EVAL_TRACE_INPUT).json
+format-script-all:
+	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces
