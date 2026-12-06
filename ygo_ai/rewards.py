@@ -23,7 +23,7 @@ ZERO_ATK_ATTACK_PENALTY = -0.50
 EQUAL_STAT_ATTACK_PENALTY = -0.05
 
 # Experimental Fairy Tail rewards. These are official card passcodes.
-TELLER_OF_FAIRY_TAILS_ID = "04026187"
+TELLER_OF_FAIRY_TAILS_ID = "4026187"
 FAIRY_TAIL_WICCAT_ID = "27632520"
 FAIRY_TAIL_BALL_ID = "56725612"
 
@@ -34,8 +34,8 @@ MONSTER_END_OF_TURN_REWARD = 0.05
 TELLER_ADDITIONAL_TURN_REWARD = 0.01
 FAIRY_TAIL_BALL_ADDITIONAL_TURN_REWARD = 0.01
 
-# phase_to_id() in ygopro.h assigns IDs in sorted phase-map order.
-_DRAW_PHASE_ID = 1
+# phase_to_id() in ygopro.h assigns IDs from zero in sorted phase-map order.
+_DRAW_PHASE_ID = 0
 
 FAIRY_TAIL_REWARD_EVENTS = (
     "summon_teller",
