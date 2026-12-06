@@ -18,6 +18,8 @@ from .policy import ActionScoringPolicy, PolicyObservation
 from .rewards import (
     terminal_reward,
     transition_reward,
+    FairyTailRewardTracker,
+    FAIRY_TAIL_REWARD_EVENTS,
 )
 
 
@@ -27,7 +29,7 @@ class PPOConfig:
     gamma: float = 0.99
     gae_lambda: float = 0.95
     clip_coef: float = 0.2
-    entropy_coef: float = 0.01
+    entropy_coef: float = 0.02
     value_coef: float = 0.5
     max_grad_norm: float = 0.5
     update_epochs: int = 4
@@ -246,7 +248,10 @@ class PPOTrainer:
             "attacks_stronger": 0,
             "zero_atk_attacks": 0,
             "equal_stat_attacks": 0,
+            **{name: 0 for name in FAIRY_TAIL_REWARD_EVENTS},
         }
+        fairy_tail_tracker = FairyTailRewardTracker()
+        fairy_tail_tracker.reset(observation)
 
         shaped_reward_total = 0.0
 
@@ -281,6 +286,10 @@ class PPOTrainer:
                     "battle_event_count"
                 ),
             )
+            archetype_reward, archetype_events = fairy_tail_tracker.step(observation)
+            step_reward += archetype_reward
+            for event_name, event_count in archetype_events.items():
+                step_events[event_name] = event_count
 
             rewards[-1] += step_reward
             shaped_reward_total += step_reward
@@ -618,6 +627,7 @@ class PPOTrainer:
                         "attacks_stronger",
                         "zero_atk_attacks",
                         "equal_stat_attacks",
+                        *FAIRY_TAIL_REWARD_EVENTS,
                     )
                 }
 
