@@ -456,6 +456,7 @@ namespace ygopro
       {221, "On [%ls], Activate Trigger Effect of [%ls]?"},
       {222, "Activate Trigger Effect?"},
       {221, "On [%ls], Activate Trigger Effect of [%ls]?"},
+      {1213, "Yes"},
       {1214, "No"},
       {1621, "Attack Negated"},
       {1622, "[%ls] Missed timing"}};
@@ -747,9 +748,12 @@ namespace ygopro
     // Preserve all existing feature IDs: 1214 was missing from the original map,
     // so assign it the next unused ID rather than shifting later entries.
     auto stable_strings = system_strings;
+    stable_strings.erase(1213);
     stable_strings.erase(1214);
     auto ids = make_ids(stable_strings, 16);
-    ids[1214] = static_cast<uint8_t>(16 + ids.size());
+    // Keep the existing IDs stable and allocate new IDs after the legacy range.
+    ids[1213] = static_cast<uint8_t>(16 + ids.size());
+    ids[1214] = static_cast<uint8_t>(17 + ids.size());
     return ids;
   }();
   DEFINE_X_TO_ID_FUN(system_string_to_id, system_string2id)
