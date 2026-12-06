@@ -104,6 +104,7 @@ OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
+ENTROPY_COEF     ?= 0.02
 # "Magistus Fairy Tail"
 DECK             ?= "witchcrafter Id"
 
@@ -126,6 +127,7 @@ training:
 			--games $(TRAIN_GAMES) \
 			--games-per-update $(GAMES_PER_UPDATE) \
 			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--entropy-coef $(ENTROPY_COEF) \
 			--seed-start $(TRAIN_SEED) \
 			--output-dir "$(STAGE1_DIR)" \
 			--resume "$(STAGE_CHECKPOINT)"; \
@@ -137,6 +139,7 @@ training:
 			--games $(TRAIN_GAMES) \
 			--games-per-update $(GAMES_PER_UPDATE) \
 			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--entropy-coef $(ENTROPY_COEF) \
 			--seed-start $(TRAIN_SEED) \
 			--output-dir "$(STAGE1_DIR)"; \
 	fi
