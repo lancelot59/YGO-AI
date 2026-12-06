@@ -217,22 +217,26 @@ class FairyTailRewardTracker:
             FAIRY_TAIL_WICCAT_ID: (WICCAT_SUMMON_REWARD, "summon_wiccat"),
         }
         for card_id in current_monsters - previous_monsters:
-            if card_id in summon_rewards and card_id not in self.rewarded_summons:
-                amount, event_name = summon_rewards[card_id]
-                reward += amount
-                events[event_name] += 1
-                self.rewarded_summons.add(card_id)
-                self.first_seen_turn.setdefault(card_id, self.turn_index)
+            if card_id in summon_rewards:
+                # Reset the continuous-presence clock even if this name was
+                # summoned earlier; the one-time summon reward remains guarded.
+                self.first_seen_turn[card_id] = self.turn_index
+                if card_id not in self.rewarded_summons:
+                    amount, event_name = summon_rewards[card_id]
+                    reward += amount
+                    events[event_name] += 1
+                    self.rewarded_summons.add(card_id)
 
         # A face-up Field Spell in our S/T Zone is evidence that activation
         # resolved. Merely setting Fairy Tail Ball does not qualify.
         ball_was_active = _own_face_up_ball(self.previous_cards)
         ball_is_active = _own_face_up_ball(current_cards)
-        if ball_is_active and not ball_was_active and not self.ball_activation_rewarded:
-            reward += FAIRY_TAIL_BALL_ACTIVATION_REWARD
-            events["activate_fairy_tail_ball"] += 1
-            self.ball_activation_rewarded = True
-            self.first_seen_turn.setdefault(FAIRY_TAIL_BALL_ID, self.turn_index)
+        if ball_is_active and not ball_was_active:
+            self.first_seen_turn[FAIRY_TAIL_BALL_ID] = self.turn_index
+            if not self.ball_activation_rewarded:
+                reward += FAIRY_TAIL_BALL_ACTIVATION_REWARD
+                events["activate_fairy_tail_ball"] += 1
+                self.ball_activation_rewarded = True
 
         turn_advanced = self.turn_index > previous_turn_index
         if turn_advanced:
@@ -276,6 +280,14 @@ class FairyTailRewardTracker:
                 reward += FAIRY_TAIL_BALL_ADDITIONAL_TURN_REWARD
                 events["fairy_tail_ball_retention_turns"] += 1
                 self.last_retention_reward_turn[FAIRY_TAIL_BALL_ID] = self.turn_index
+
+        # Retention is continuous: if a target leaves the relevant zone, its
+        # retention clock resets. Its one-time achievement flags do not reset.
+        for card_id in (TELLER_OF_FAIRY_TAILS_ID, FAIRY_TAIL_WICCAT_ID):
+            if card_id not in current_monsters:
+                self.first_seen_turn.pop(card_id, None)
+        if not ball_is_active:
+            self.first_seen_turn.pop(FAIRY_TAIL_BALL_ID, None)
 
         self.previous_cards = current_cards
         self.previous_raw_turn = raw_turn
