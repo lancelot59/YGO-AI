@@ -1,4 +1,4 @@
-"""Terminal and event-based rewards for PPO training."""
+"""Terminal, battle-event, and experimental Fairy Tail rewards for PPO."""
 
 from __future__ import annotations
 
@@ -15,12 +15,37 @@ REWARD_BY_OUTCOME: dict[Outcome, float] = {
     "draw": 1.0,
 }
 
-# Attack reward values
+# Existing attack reward values.
 ATTACK_WEAKER_MONSTER_REWARD = 0.05
 DIRECT_ATTACK_REWARD = 0.10
 ATTACK_STRONGER_MONSTER_PENALTY = -0.50
 ZERO_ATK_ATTACK_PENALTY = -0.50
 EQUAL_STAT_ATTACK_PENALTY = -0.05
+
+# Experimental Fairy Tail rewards. These are official card passcodes.
+TELLER_OF_FAIRY_TAILS_ID = "04026187"
+FAIRY_TAIL_WICCAT_ID = "27632520"
+FAIRY_TAIL_BALL_ID = "56725612"
+
+TELLER_SUMMON_REWARD = 0.20
+WICCAT_SUMMON_REWARD = 0.20
+FAIRY_TAIL_BALL_ACTIVATION_REWARD = 0.15
+MONSTER_END_OF_TURN_REWARD = 0.05
+TELLER_ADDITIONAL_TURN_REWARD = 0.01
+FAIRY_TAIL_BALL_ADDITIONAL_TURN_REWARD = 0.01
+
+# phase_to_id() in ygopro.h assigns IDs in sorted phase-map order.
+_DRAW_PHASE_ID = 1
+
+FAIRY_TAIL_REWARD_EVENTS = (
+    "summon_teller",
+    "summon_wiccat",
+    "activate_fairy_tail_ball",
+    "teller_survived_turn",
+    "wiccat_survived_turn",
+    "teller_retention_turns",
+    "fairy_tail_ball_retention_turns",
+)
 
 
 def terminal_reward(outcome: Outcome) -> float:
@@ -35,15 +60,7 @@ def attack_event_rewards(
     battle_events,
     battle_event_count,
 ) -> tuple[float, dict[str, int]]:
-    """Calculate rewards from resolved battles made by our monsters.
-
-    Each event contains:
-        attacker_atk
-        defender_atk
-        defender_def
-        defender_is_defense
-        has_target
-    """
+    """Calculate rewards from resolved battles made by our monsters."""
     events = {
         "attacks_weaker": 0,
         "direct_attacks": 0,
@@ -56,32 +73,20 @@ def attack_event_rewards(
         return 0.0, events
 
     rows = np.asarray(battle_events)
-
-    # Native info may retain a leading single-environment dimension.
     if rows.ndim == 3:
         if rows.shape[0] != 1:
-            raise ValueError(
-                "attack_event_rewards expects one environment"
-            )
+            raise ValueError("attack_event_rewards expects one environment")
         rows = rows[0]
-
-    # The C++ wrapper exports a flat fixed-size event array.
     if rows.ndim == 1:
         if rows.size % 5 != 0:
-            raise ValueError(
-                f"unexpected flattened battle_events size: {rows.size}"
-            )
+            raise ValueError(f"unexpected flattened battle_events size: {rows.size}")
         rows = rows.reshape(-1, 5)
-
     if rows.ndim != 2 or rows.shape[1] < 5:
-        raise ValueError(
-            f"unexpected battle_events shape: {rows.shape}"
-        )
+        raise ValueError(f"unexpected battle_events shape: {rows.shape}")
 
     count_array = np.asarray(battle_event_count)
     count = int(count_array.reshape(-1)[0]) if count_array.size else 0
     count = max(0, min(count, len(rows)))
-
     reward = 0.0
 
     for row in rows[:count]:
@@ -91,21 +96,16 @@ def attack_event_rewards(
         defender_is_defense = bool(row[3])
         has_target = bool(row[4])
 
-        # This penalty takes priority over every other attack reward.
         if attacker_atk == 0:
             events["zero_atk_attacks"] += 1
             reward += ZERO_ATK_ATTACK_PENALTY
             continue
-
         if not has_target:
             events["direct_attacks"] += 1
             reward += DIRECT_ATTACK_REWARD
             continue
 
-        defender_stat = (
-            defender_def if defender_is_defense else defender_atk
-        )
-
+        defender_stat = defender_def if defender_is_defense else defender_atk
         if attacker_atk > defender_stat:
             events["attacks_weaker"] += 1
             reward += ATTACK_WEAKER_MONSTER_REWARD
@@ -119,18 +119,174 @@ def attack_event_rewards(
     return reward, events
 
 
+def _is_face_up(card) -> bool:
+    position = getattr(card, "position", None)
+    return bool(position) and "face-down" not in position
+
+
+def _own_monsters(cards) -> set[str]:
+    return {
+        str(card.card_id)
+        for card in cards
+        if card.card_id is not None
+        and card.owner == "me"
+        and card.location == "Main Monster Zone"
+        and _is_face_up(card)
+    }
+
+
+def _own_face_up_ball(cards) -> bool:
+    return any(
+        str(card.card_id) == FAIRY_TAIL_BALL_ID
+        and card.owner == "me"
+        and card.location == "Spell & Trap Zone"
+        and _is_face_up(card)
+        for card in cards
+    )
+
+
+class FairyTailRewardTracker:
+    """Per-duel tracker for one-time Fairy Tail rewards and turn retention.
+
+    Rewards are derived from observed state transitions rather than action
+    selection. A summon/activation that is negated and never resolves onto
+    the field therefore receives no reward.
+    """
+
+    def __init__(self):
+        self.previous_cards = None
+        self.previous_raw_turn = None
+        self.previous_phase = None
+        self.turn_index = 0
+        self.rewarded_summons: set[str] = set()
+        self.ball_activation_rewarded = False
+        self.first_seen_turn: dict[str, int] = {}
+        self.end_turn_rewarded: set[str] = set()
+        self.last_retention_reward_turn: dict[str, int] = {}
+
+    @staticmethod
+    def _decode_cards(observation):
+        from ygoenv.decoding import decode_cards
+        return list(decode_cards(np.asarray(observation["cards_"])))
+
+    @staticmethod
+    def _global_state(observation) -> tuple[int, int]:
+        values = np.asarray(observation["global_"]).reshape(-1)
+        return int(values[4]), int(values[5])
+
+    def reset(self, observation) -> None:
+        """Initialize tracker state at the beginning of a duel."""
+        self.previous_cards = self._decode_cards(observation)
+        self.previous_raw_turn, self.previous_phase = self._global_state(observation)
+        self.turn_index = self.previous_raw_turn
+
+        # Record any target already present without granting an entry reward.
+        initial_monsters = _own_monsters(self.previous_cards)
+        for card_id in (TELLER_OF_FAIRY_TAILS_ID, FAIRY_TAIL_WICCAT_ID):
+            if card_id in initial_monsters:
+                self.first_seen_turn[card_id] = self.turn_index
+        if _own_face_up_ball(self.previous_cards):
+            self.first_seen_turn[FAIRY_TAIL_BALL_ID] = self.turn_index
+
+    def step(self, observation) -> tuple[float, dict[str, int]]:
+        """Process one new observation and return reward plus event counters."""
+        events = {name: 0 for name in FAIRY_TAIL_REWARD_EVENTS}
+        if self.previous_cards is None:
+            self.reset(observation)
+            return 0.0, events
+
+        current_cards = self._decode_cards(observation)
+        raw_turn, phase = self._global_state(observation)
+        previous_turn_index = self.turn_index
+
+        # global_[4] is capped at 16. After that, count Draw Phase entries
+        # to keep turn-based retention rewards working in longer duels.
+        if raw_turn > self.previous_raw_turn:
+            self.turn_index += raw_turn - self.previous_raw_turn
+        elif phase == _DRAW_PHASE_ID and self.previous_phase != _DRAW_PHASE_ID:
+            self.turn_index += 1
+
+        previous_monsters = _own_monsters(self.previous_cards)
+        current_monsters = _own_monsters(current_cards)
+        reward = 0.0
+
+        # Only a newly observed, face-up monster-zone presence counts as a
+        # successful summon. Re-summons of the same card name cannot farm it.
+        summon_rewards = {
+            TELLER_OF_FAIRY_TAILS_ID: (TELLER_SUMMON_REWARD, "summon_teller"),
+            FAIRY_TAIL_WICCAT_ID: (WICCAT_SUMMON_REWARD, "summon_wiccat"),
+        }
+        for card_id in current_monsters - previous_monsters:
+            if card_id in summon_rewards and card_id not in self.rewarded_summons:
+                amount, event_name = summon_rewards[card_id]
+                reward += amount
+                events[event_name] += 1
+                self.rewarded_summons.add(card_id)
+                self.first_seen_turn.setdefault(card_id, self.turn_index)
+
+        # A face-up Field Spell in our S/T Zone is evidence that activation
+        # resolved. Merely setting Fairy Tail Ball does not qualify.
+        ball_was_active = _own_face_up_ball(self.previous_cards)
+        ball_is_active = _own_face_up_ball(current_cards)
+        if ball_is_active and not ball_was_active and not self.ball_activation_rewarded:
+            reward += FAIRY_TAIL_BALL_ACTIVATION_REWARD
+            events["activate_fairy_tail_ball"] += 1
+            self.ball_activation_rewarded = True
+            self.first_seen_turn.setdefault(FAIRY_TAIL_BALL_ID, self.turn_index)
+
+        turn_advanced = self.turn_index > previous_turn_index
+        if turn_advanced:
+            # Award the one-time +0.05 only after the monster has remained
+            # present across a full turn boundary.
+            retained_monsters = previous_monsters & current_monsters
+            for card_id, event_name in (
+                (TELLER_OF_FAIRY_TAILS_ID, "teller_survived_turn"),
+                (FAIRY_TAIL_WICCAT_ID, "wiccat_survived_turn"),
+            ):
+                if (
+                    card_id in retained_monsters
+                    and card_id in self.first_seen_turn
+                    and self.turn_index > self.first_seen_turn[card_id]
+                    and card_id not in self.end_turn_rewarded
+                ):
+                    reward += MONSTER_END_OF_TURN_REWARD
+                    events[event_name] += 1
+                    self.end_turn_rewarded.add(card_id)
+
+            # Teller gets +0.01 for each additional completed turn after its
+            # initial +0.05 survival reward. Ball gets +0.01 each completed
+            # turn from the first one onward. Both are capped at once per turn.
+            if (
+                TELLER_OF_FAIRY_TAILS_ID in retained_monsters
+                and TELLER_OF_FAIRY_TAILS_ID in self.first_seen_turn
+                and self.turn_index > self.first_seen_turn[TELLER_OF_FAIRY_TAILS_ID] + 1
+                and self.last_retention_reward_turn.get(TELLER_OF_FAIRY_TAILS_ID) != self.turn_index
+            ):
+                reward += TELLER_ADDITIONAL_TURN_REWARD
+                events["teller_retention_turns"] += 1
+                self.last_retention_reward_turn[TELLER_OF_FAIRY_TAILS_ID] = self.turn_index
+
+            if (
+                ball_was_active
+                and ball_is_active
+                and FAIRY_TAIL_BALL_ID in self.first_seen_turn
+                and self.turn_index > self.first_seen_turn[FAIRY_TAIL_BALL_ID]
+                and self.last_retention_reward_turn.get(FAIRY_TAIL_BALL_ID) != self.turn_index
+            ):
+                reward += FAIRY_TAIL_BALL_ADDITIONAL_TURN_REWARD
+                events["fairy_tail_ball_retention_turns"] += 1
+                self.last_retention_reward_turn[FAIRY_TAIL_BALL_ID] = self.turn_index
+
+        self.previous_cards = current_cards
+        self.previous_raw_turn = raw_turn
+        self.previous_phase = phase
+        return reward, events
+
+
 def transition_reward(
     *,
     battle_events=None,
     battle_event_count=None,
 ) -> tuple[float, dict[str, int]]:
-    """Calculate shaping rewards from resolved attacks.
-
-    Monster-specific summon, Graveyard, and banishment rewards are
-    intentionally omitted; this curriculum uses attack events only.
-    """
-    reward, events = attack_event_rewards(
-        battle_events,
-        battle_event_count,
-    )
-    return reward, events
+    """Calculate the existing battle-event shaping rewards."""
+    return attack_event_rewards(battle_events, battle_event_count)
