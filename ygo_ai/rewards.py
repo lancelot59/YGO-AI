@@ -263,7 +263,7 @@ class FairyTailRewardTracker:
 
     @staticmethod
     def _decode_cards(observation):
-        """Decode only the three target cards from the compact observation.
+        """Decode visible cards in the Deck, Hand, and on-field zones.
 
         This intentionally avoids running the full Numba card decoder on every
         PPO decision. The native observation stores a 1-based code-list index
