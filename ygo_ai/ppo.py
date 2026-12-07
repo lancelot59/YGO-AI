@@ -678,7 +678,33 @@ class PPOTrainer:
                     )
                     self.save_checkpoint(checkpoint_name)
 
-                print("update row: " + json.dumps(row))
+                # Keep detailed diagnostics in training_log.json, but keep the
+                # live terminal output focused on the core training metrics.
+                hidden_console_metrics = {
+                    "unknown",
+                    "incomplete",
+                    "direct_attacks",
+                    "attacks_stronger",
+                    "summon_teller",
+                    "summon_wiccat",
+                    "activate_fairy_tail_ball",
+                    "teller_survived_turn",
+                    "wiccat_survived_turn",
+                    "teller_retention_turns",
+                    "fairy_tail_ball_retention_turns",
+                    "normal_summon",
+                    "normal_summoned_monster_effect",
+                    "set_monster",
+                    "search_fairy_tail_ball",
+                    "activate_fairy_tail_ball_search",
+                    "fairy_tail_ball_direct_attack",
+                }
+                console_row = {
+                    key: value
+                    for key, value in row.items()
+                    if key not in hidden_console_metrics
+                }
+                print("update row: " + json.dumps(console_row))
 
         finally:
             env.close()
