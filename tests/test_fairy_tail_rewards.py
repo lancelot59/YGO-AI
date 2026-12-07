@@ -7,6 +7,12 @@ from ygo_ai.rewards import (
     FAIRY_TAIL_BALL_ADDITIONAL_TURN_REWARD,
     FAIRY_TAIL_BALL_ACTIVATION_REWARD,
     FAIRY_TAIL_BALL_ID,
+    FAIRY_TAIL_BALL_DIRECT_ATTACK_BONUS,
+    FAIRY_TAIL_BALL_SEARCH_ACTIVATION_REWARD,
+    FAIRY_TAIL_BALL_SEARCH_REWARD,
+    NORMAL_SUMMON_REWARD,
+    NORMAL_SUMMONED_MONSTER_EFFECT_REWARD,
+    SET_MONSTER_PENALTY,
     MONSTER_END_OF_TURN_REWARD,
     TELLER_ADDITIONAL_TURN_REWARD,
     TELLER_OF_FAIRY_TAILS_ID,
@@ -143,3 +149,109 @@ def test_opponent_owned_target_does_not_receive_our_summon_reward(tracker):
     )
     assert reward == 0.0
     assert events["summon_teller"] == 0
+
+
+
+def test_normal_summon_and_its_monster_effect_are_rewarded(tracker):
+    monster_id = "12345678"
+    tracker.reset(observation([]))
+
+    # A selected Normal Summon is rewarded only once the monster appears.
+    reward, events = tracker.step(
+        observation([card(monster_id)]),
+        selected_action={"act": 4, "card_id": monster_id},
+    )
+    assert reward == pytest.approx(NORMAL_SUMMON_REWARD)
+    assert events["normal_summon"] == 1
+
+    # Activating that same monster's effect later in the turn earns +0.10.
+    reward, events = tracker.step(
+        observation([card(monster_id)]),
+        selected_action={"act": 8, "card_id": monster_id},
+    )
+    assert reward == pytest.approx(NORMAL_SUMMONED_MONSTER_EFFECT_REWARD)
+    assert events["normal_summoned_monster_effect"] == 1
+
+
+def test_negated_normal_summon_is_not_rewarded(tracker):
+    monster_id = "12345678"
+    tracker.reset(observation([]))
+    reward, events = tracker.step(
+        observation([]),
+        selected_action={"act": 4, "card_id": monster_id},
+    )
+    assert reward == 0.0
+    assert events["normal_summon"] == 0
+
+
+def test_setting_a_monster_is_penalized(tracker):
+    tracker.reset(observation([]))
+    reward, events = tracker.step(
+        observation([]),
+        selected_action={"act": 5, "card_id": "12345678"},
+    )
+    assert reward == pytest.approx(SET_MONSTER_PENALTY)
+    assert events["set_monster"] == 1
+
+
+def test_first_fairy_tail_ball_move_from_deck_to_hand_is_rewarded(tracker):
+    tracker.reset(observation([
+        card(FAIRY_TAIL_BALL_ID, location="Deck", position="face-down")
+    ]))
+
+    reward, events = tracker.step(observation([
+        card(FAIRY_TAIL_BALL_ID, location="Hand", position="face-up")
+    ]))
+    assert reward == pytest.approx(FAIRY_TAIL_BALL_SEARCH_REWARD)
+    assert events["search_fairy_tail_ball"] == 1
+
+    # Later copies/searches do not farm the one-time reward.
+    reward, events = tracker.step(observation([
+        card(FAIRY_TAIL_BALL_ID, location="Hand", position="face-up")
+    ]))
+    assert reward == 0.0
+    assert events["search_fairy_tail_ball"] == 0
+
+
+def test_normal_draw_of_fairy_tail_ball_is_not_counted_as_search(tracker):
+    tracker.reset(observation([
+        card(FAIRY_TAIL_BALL_ID, location="Deck", position="face-down")
+    ]))
+    reward, events = tracker.step(observation([
+        card(FAIRY_TAIL_BALL_ID, location="Hand", position="face-up")
+    ], phase=0))
+    assert reward == 0.0
+    assert events["search_fairy_tail_ball"] == 0
+
+
+def test_activating_face_up_fairy_tail_ball_for_its_effect_is_rewarded(tracker):
+    face_up = card(
+        FAIRY_TAIL_BALL_ID,
+        location="Spell & Trap Zone",
+        position="face-up",
+    )
+    tracker.reset(observation([face_up]))
+    reward, events = tracker.step(
+        observation([face_up]),
+        selected_action={"act": 8, "card_id": FAIRY_TAIL_BALL_ID},
+    )
+    assert reward == pytest.approx(FAIRY_TAIL_BALL_SEARCH_ACTIVATION_REWARD)
+    assert events["activate_fairy_tail_ball_search"] == 1
+
+
+def test_direct_attack_with_fairy_tail_ball_gets_additional_bonus(tracker):
+    face_up = card(
+        FAIRY_TAIL_BALL_ID,
+        location="Spell & Trap Zone",
+        position="face-up",
+    )
+    tracker.reset(observation([face_up]))
+    battle_events = np.asarray([[1500, 0, 0, 0, 0]], dtype=np.uint8)
+    reward, events = tracker.step(
+        observation([face_up]),
+        selected_action={"act": 7, "card_id": "12345678"},
+        battle_events=battle_events,
+        battle_event_count=np.asarray([1]),
+    )
+    assert reward == pytest.approx(FAIRY_TAIL_BALL_DIRECT_ATTACK_BONUS)
+    assert events["fairy_tail_ball_direct_attack"] == 1
