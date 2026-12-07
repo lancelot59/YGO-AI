@@ -247,7 +247,7 @@ def test_direct_attack_with_fairy_tail_ball_gets_additional_bonus(tracker):
         position="face-up",
     )
     tracker.reset(observation([face_up]))
-    battle_events = np.asarray([[1500, 0, 0, 0, 0]], dtype=np.uint8)
+    battle_events = np.asarray([[1500, 0, 0, 0, 0]], dtype=np.int32)
     reward, events = tracker.step(
         observation([face_up]),
         selected_action={"act": 7, "card_id": "12345678"},
