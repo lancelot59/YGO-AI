@@ -20,6 +20,7 @@ from ygo_ai.rewards import (
     WICCAT_SUMMON_REWARD,
     FAIRY_TAIL_WICCAT_ID,
     FairyTailRewardTracker,
+    decode_selected_action,
 )
 
 
@@ -255,3 +256,32 @@ def test_direct_attack_with_fairy_tail_ball_gets_additional_bonus(tracker):
     )
     assert reward == pytest.approx(FAIRY_TAIL_BALL_DIRECT_ATTACK_BONUS)
     assert events["fairy_tail_ball_direct_attack"] == 1
+
+
+
+def test_decode_selected_action_reads_action_type_and_card_id(monkeypatch):
+    from ygoenv import decoding
+
+    monkeypatch.setattr(decoding, "get_code_list", lambda: ["12345678"])
+    actions = np.zeros((1, 99, 12), dtype=np.uint8)
+    actions[0, 3] = [1, 0, 1, 1, 4, 0, 0, 0, 0, 0, 0, 0]
+
+    result = decode_selected_action({"actions_": actions}, 3)
+    assert result == {"act": 4, "card_id": "12345678"}
+
+
+def test_compact_card_decoder_reads_hand_and_monster_zone(monkeypatch):
+    from ygoenv import decoding
+
+    monkeypatch.setattr(decoding, "get_code_list", lambda: ["12345678"])
+    cards_raw = np.zeros((1, 160, 54), dtype=np.uint8)
+    # Code-list index 1, Main Monster Zone, owned by us, face-up attack.
+    cards_raw[0, 0, :6] = [0, 1, 3, 0, 0, 1]
+    # Same card in Hand in a second observation slot.
+    cards_raw[0, 1, :6] = [0, 1, 2, 0, 0, 1]
+
+    decoded = FairyTailRewardTracker._decode_cards({"cards_": cards_raw})
+    assert [(item.card_id, item.location, item.owner) for item in decoded] == [
+        ("12345678", "Main Monster Zone", "me"),
+        ("12345678", "Hand", "me"),
+    ]
