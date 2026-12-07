@@ -20,6 +20,7 @@ from .rewards import (
     transition_reward,
     FairyTailRewardTracker,
     FAIRY_TAIL_REWARD_EVENTS,
+    decode_selected_action,
 )
 
 
@@ -271,6 +272,10 @@ class PPOTrainer:
             values.append(value)
             rewards.append(0.0)
 
+            # Decode the chosen action before stepping; the next observation
+            # is used to confirm state-dependent events such as summons/attacks.
+            selected_action = decode_selected_action(observation, action)
+
             # Take the action and receive the next observation.
             observation, _, terminated, truncated, infos = env.step(
                 np.asarray([action], dtype=np.int32)
@@ -286,7 +291,12 @@ class PPOTrainer:
                     "battle_event_count"
                 ),
             )
-            archetype_reward, archetype_events = fairy_tail_tracker.step(observation)
+            archetype_reward, archetype_events = fairy_tail_tracker.step(
+                observation,
+                selected_action=selected_action,
+                battle_events=terminal_info.get("battle_events"),
+                battle_event_count=terminal_info.get("battle_event_count"),
+            )
             step_reward += archetype_reward
             for event_name, event_count in archetype_events.items():
                 step_events[event_name] = event_count
