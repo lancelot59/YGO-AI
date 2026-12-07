@@ -99,7 +99,7 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
 
 # Training
-TRAIN_GAMES      ?= 150000
+TRAIN_GAMES      ?= 155000
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
