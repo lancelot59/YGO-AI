@@ -99,14 +99,14 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
 
 # Training
-TRAIN_GAMES      ?= 50000
+TRAIN_GAMES      ?= 120000
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 ENTROPY_COEF     ?= 0.02
-# "Magistus Fairy Tail"
-DECK             ?= "witchcrafter Id"
+# "witchcrafter Id"
+DECK             ?= "Magistus Fairy Tail"
 
 # Evaluation
 EVAL_GAMES       ?= 200
@@ -234,7 +234,12 @@ eval-full:
 		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
 EVAL_TRACE_INPUT ?= 30071
-format-script:
+format:
 	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces/game_$(EVAL_TRACE_INPUT).json
-format-script-all:
+format-all:
 	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces
+format-clean:
+	rm runs/stage2_witchcrafter/eval_traces/*.txt
+
+zip:
+	zip -r traces.zip runs/stage2_witchcrafter/eval_traces runs/stage2_witchcrafter/training_log.json
