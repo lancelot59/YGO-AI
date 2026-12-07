@@ -162,7 +162,9 @@ def test_normal_summon_and_its_monster_effect_are_rewarded(tracker):
         observation([card(monster_id)]),
         selected_action={"act": 4, "card_id": monster_id},
     )
+    assert NORMAL_SUMMON_REWARD > 0
     assert reward == pytest.approx(NORMAL_SUMMON_REWARD)
+    assert reward > 0
     assert events["normal_summon"] == 1
 
     # Activating that same monster's effect later in the turn earns +0.10.
@@ -191,7 +193,9 @@ def test_setting_a_monster_is_penalized(tracker):
         observation([]),
         selected_action={"act": 5, "card_id": "12345678"},
     )
+    assert SET_MONSTER_PENALTY < 0
     assert reward == pytest.approx(SET_MONSTER_PENALTY)
+    assert reward < 0
     assert events["set_monster"] == 1
 
 
