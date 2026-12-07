@@ -11,7 +11,7 @@ Outcome = Literal["win", "loss", "draw"]
 
 REWARD_BY_OUTCOME: dict[Outcome, float] = {
     "win": 3.0,
-    "loss": -1.0,
+    "loss": 0.0,
     "draw": 1.0,
 }
 
