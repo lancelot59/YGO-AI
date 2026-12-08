@@ -45,6 +45,7 @@ class ComboStep:
     act_name: str
     effect_id: int | None = None
     required_field: tuple[str, ...] = ()
+    required_graveyard: tuple[str, ...] = ()
     required_overlay: tuple[str, ...] = ()
 
 
@@ -72,7 +73,12 @@ MAGISTUS_FAIRY_TAILS_COMBO = (
     ComboStep("86937530", "Summon"),                      # Luna
     # Second Tails activation Fusion Summons Teller. The next milestone
     # requires Teller to be on the field, confirming that the effect resolved.
-    ComboStep("82119326", "Activate", required_field=(TELLER_OF_FAIRY_TAILS,)),
+    ComboStep(
+        "82119326",
+        "Activate",
+        required_field=(TELLER_OF_FAIRY_TAILS,),
+        required_graveyard=("27632520", "55623480"),
+    ),
     ComboStep(
         ALCHEMIC_MAGICIAN,
         "SpSummon",
@@ -242,6 +248,16 @@ class ComboRewardTracker:
     @classmethod
     def _step_complete(cls, step, cards):
         if not all(cls._on_field(cards, cid) for cid in step.required_field):
+            return False
+        if not all(
+            any(
+                card.owner == "me"
+                and card.card_id == cid
+                and card.location == "Graveyard"
+                for card in (cards or ())
+            )
+            for cid in step.required_graveyard
+        ):
             return False
         if step.required_overlay:
             host_ids = set(step.required_field)
