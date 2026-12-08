@@ -309,5 +309,5 @@ class ComboRewardTracker:
             self.index = 1
 
         if emitted["combo_resets"]:
-            self.events["combo_resets"] += 0
+            self.events["combo_resets"] += 1
         return reward, emitted
