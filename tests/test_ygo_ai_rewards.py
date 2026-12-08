@@ -20,13 +20,14 @@ from ygo_ai.rewards import (
 
 
 def card(card_id, *, location="Main Monster Zone", position="face-up attack",
-         owner="me", overlay=False):
+         owner="me", overlay=False, seq=3):
     return SimpleNamespace(
         card_id=str(card_id),
         location=location,
         position=position,
         owner=owner,
         overlay=overlay,
+        seq=seq,
     )
 
 
@@ -154,6 +155,14 @@ def test_combo_requires_teller_and_alchemic_with_luna_luna_matchgiru():
         card("55623480", overlay=True),
     ]
     assert not ComboRewardTracker._step_complete(final_step, wrong_materials)
+
+    materials_under_another_xyz = [
+        card("65301952", seq=3),
+        card("86937530", overlay=True, seq=2),
+        card("86937530", overlay=True, seq=2),
+        card("19144622", overlay=True, seq=2),
+    ]
+    assert not ComboRewardTracker._step_complete(final_step, materials_under_another_xyz)
 
 
 def test_combo_plan_contains_two_tails_activations_and_ends_at_alchemic():
