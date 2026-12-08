@@ -11,6 +11,7 @@ from ygo_ai.rewards import (
     DIRECT_ATTACK_REWARD,
     EQUAL_STAT_ATTACK_PENALTY,
     MONSTER_SET_PENALTY,
+    MAGISTUS_FAIRY_TAILS_COMBO,
     ComboRewardTracker,
     attack_event_rewards,
     board_transition_rewards,
@@ -133,3 +134,32 @@ def test_combo_tracker_ignores_intermediate_selection_prompts():
     reward, _ = tracker.observe(prompt, [])
     assert reward == 0.0
     assert tracker.index == 1
+
+
+
+def test_combo_requires_teller_and_alchemic_with_luna_luna_matchgiru():
+    final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
+    valid_board = [
+        card("65301952"),
+        card("86937530", overlay=True),
+        card("86937530", overlay=True),
+        card("19144622", overlay=True),
+    ]
+    assert ComboRewardTracker._step_complete(final_step, valid_board)
+
+    wrong_materials = [
+        card("65301952"),
+        card("86937530", overlay=True),
+        card("86937530", overlay=True),
+        card("55623480", overlay=True),
+    ]
+    assert not ComboRewardTracker._step_complete(final_step, wrong_materials)
+
+
+def test_combo_plan_contains_two_tails_activations_and_ends_at_alchemic():
+    tails_activations = [
+        step for step in MAGISTUS_FAIRY_TAILS_COMBO
+        if step.card_id == "82119326" and step.act_name == "Activate"
+    ]
+    assert len(tails_activations) == 2
+    assert MAGISTUS_FAIRY_TAILS_COMBO[-1].card_id == "65301952"
