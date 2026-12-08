@@ -135,10 +135,7 @@ def test_regulus_empire_opening_rewards_three_separate_milestones():
 
 def test_empire_rewards_verre_only_when_verre_enters_hand():
     tracker = ComboRewardTracker()
-    opening_hand = [
-        card("96228804", location="Hand"),
-        card("34041788", location="Hand"),
-    ]
+    opening_hand = [card("96228804", location="Hand")]
 
     # Complete the Regulus -> Empire search -> Empire activation opening.
     tracker.observe(action("96228804", "Activate", effect_id=2), opening_hand, opening_hand)
