@@ -100,21 +100,37 @@ def test_monster_set_reward_requires_mset_and_new_face_down_monster():
     assert no_set_reward == 0.0
 
 
-def test_combo_tracker_rewards_steps_only_when_sequence_advances():
+def test_regulus_empire_opening_rewards_three_separate_milestones():
     tracker = ComboRewardTracker()
-    cards = [card("96228804")]
+    before = [card("96228804", location="Hand")]
 
+    # 1. Activating Regulus is rewarded immediately.
     reward, events = tracker.observe(
-        action("96228804", "Activate", effect_id=2), cards
-    )
-    assert reward == 0.0
-    assert events["combo_steps_completed"] == 0
-
-    reward, events = tracker.observe(
-        action("34041788", "Activate", effect_id=1), cards
+        action("96228804", "Activate", effect_id=2), before, before
     )
     assert reward == pytest.approx(COMBO_STEP_REWARD)
     assert events["combo_steps_completed"] == 1
+    assert tracker.index == 1
+
+    # 2. Empire is rewarded only when it actually moves into our hand.
+    after_search = before + [card("34041788", location="Hand")]
+    prompt = action("34041788", None, msg_name="SELECT_CARD")
+    reward, events = tracker.observe(prompt, after_search, before)
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
+    assert tracker.index == 2
+
+    # 3. Activating Empire is another immediate milestone.
+    reward, events = tracker.observe(
+        action("34041788", "Activate", effect_id=1),
+        after_search,
+        after_search,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
+    assert tracker.index == 3
+
+    assert tracker.events["combo_steps_completed"] == 3
 
 
 def test_combo_tracker_resets_on_an_unexpected_idle_command():
@@ -214,13 +230,27 @@ def test_full_combo_rewards_each_milestone_once():
                 card("19144622", overlay=True),
             ])
 
+        previous_board = list(board)
+        if step.act_name == "AddToHand":
+            previous_board = [
+                card_item for card_item in board
+                if not (
+                    card_item.card_id == "34041788"
+                    and card_item.location == "Hand"
+                )
+            ]
+            board.append(card("34041788", location="Hand"))
+
+        step_action = action(
+            step.card_id,
+            step.act_name if step.act_name != "AddToHand" else None,
+            effect_id=step.effect_id or 0,
+            msg_name="SELECT_IDLECMD" if step.act_name != "AddToHand" else "SELECT_CARD",
+        )
         step_reward, _ = tracker.observe(
-            action(
-                step.card_id,
-                step.act_name,
-                effect_id=step.effect_id or 0,
-            ),
+            step_action,
             board,
+            previous_board,
         )
         total += step_reward
 
