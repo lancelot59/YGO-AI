@@ -45,6 +45,7 @@ class ComboStep:
     act_name: str
     effect_id: int | None = None
     required_field: tuple[str, ...] = ()
+    required_overlay: tuple[str, ...] = ()
 
 
 MAGISTUS_FAIRY_TAILS_COMBO = (
@@ -72,7 +73,12 @@ MAGISTUS_FAIRY_TAILS_COMBO = (
     # Second Tails activation Fusion Summons Teller. The next milestone
     # requires Teller to be on the field, confirming that the effect resolved.
     ComboStep("82119326", "Activate", required_field=(TELLER_OF_FAIRY_TAILS,)),
-    ComboStep(ALCHEMIC_MAGICIAN, "SpSummon", required_field=(ALCHEMIC_MAGICIAN,)),
+    ComboStep(
+        ALCHEMIC_MAGICIAN,
+        "SpSummon",
+        required_field=(ALCHEMIC_MAGICIAN,),
+        required_overlay=("86937530", "86937530", "19144622"),
+    ),
 )
 
 
@@ -233,6 +239,18 @@ class ComboRewardTracker:
             for card in (cards or ())
         )
 
+    @classmethod
+    def _step_complete(cls, step, cards):
+        if not all(cls._on_field(cards, cid) for cid in step.required_field):
+            return False
+        overlay_counts = Counter(
+            str(card.card_id)
+            for card in (cards or ())
+            if card.owner == "me" and card.overlay and card.card_id is not None
+        )
+        required_counts = Counter(step.required_overlay)
+        return all(overlay_counts[cid] >= count for cid, count in required_counts.items())
+
     @staticmethod
     def _matches(action, step):
         return (
@@ -254,13 +272,24 @@ class ComboRewardTracker:
 
         # The final summon may require subsequent material/position prompts.
         if self.pending_final:
-            if self._on_field(cards_after, ALCHEMIC_MAGICIAN):
+            final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
+            if self._step_complete(final_step, cards_after):
                 reward += COMBO_STEP_REWARD
                 emitted["combo_steps_completed"] += 1
                 emitted["combo_completions"] += 1
                 self.events["combo_steps_completed"] += 1
                 self.events["combo_completions"] += 1
                 self.reset()
+            elif self._on_field(cards_after, ALCHEMIC_MAGICIAN):
+                # The Xyz Monster appeared, but the specified materials were not used.
+                self.reset()
+                emitted["combo_resets"] += 1
+                self.events["combo_resets"] += 1
+            elif action is not None and action.msg_name == "SELECT_IDLECMD":
+                # We reached another player command without completing the summon.
+                self.reset()
+                emitted["combo_resets"] += 1
+                self.events["combo_resets"] += 1
             return reward, emitted
 
         if action is None or action.msg_name != "SELECT_IDLECMD":
@@ -271,7 +300,7 @@ class ComboRewardTracker:
             # Advancing to the next milestone confirms the previous step.
             if self.index > 0:
                 previous = MAGISTUS_FAIRY_TAILS_COMBO[self.index - 1]
-                if all(self._on_field(cards_after, cid) for cid in previous.required_field):
+                if self._step_complete(previous, cards_after):
                     reward += COMBO_STEP_REWARD
                     emitted["combo_steps_completed"] += 1
                     self.events["combo_steps_completed"] += 1
@@ -287,7 +316,7 @@ class ComboRewardTracker:
             self.index += 1
             if self.index == len(MAGISTUS_FAIRY_TAILS_COMBO):
                 final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
-                if all(self._on_field(cards_after, cid) for cid in final_step.required_field):
+                if self._step_complete(final_step, cards_after):
                     reward += COMBO_STEP_REWARD
                     emitted["combo_steps_completed"] += 1
                     emitted["combo_completions"] += 1
