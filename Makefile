@@ -97,6 +97,9 @@ YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
 
 RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
+CUSTOM_STAGE_DIR ?= $(RUNS_DIR)/custom_hand
+CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
+CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
 TRAIN_GAMES      ?= 50000
@@ -114,7 +117,7 @@ EVAL_SEED        ?= 30000
 STAGE_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
 
 # ===== AI training =====
-.PHONY: training evaluation
+.PHONY: training custom-training evaluation
 
 training:
 	@mkdir -p "$(STAGE1_DIR)"
@@ -140,6 +143,38 @@ training:
 			--seed-start $(TRAIN_SEED) \
 			--output-dir "$(STAGE1_DIR)"; \
 	fi
+
+
+# ===== AI training with a fixed opening hand =====
+# Defaults to Regulus + Droll & Lock Bird. Uses the same deck/opponent/training
+# settings as 'training', but keeps its checkpoint and log in a separate folder.
+custom-training:
+	@mkdir -p "$(CUSTOM_STAGE_DIR)"
+	@if [ -f "$(CUSTOM_STAGE_CHECKPOINT)" ]; then \
+		echo "Resuming custom-hand training from $(CUSTOM_STAGE_CHECKPOINT)"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games $(TRAIN_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(CUSTOM_STAGE_DIR)" \
+			--opening-hand $(CUSTOM_OPENING_HAND) \
+			--resume "$(CUSTOM_STAGE_CHECKPOINT)"; \
+	else \
+		echo "Starting custom-hand training from scratch"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games $(TRAIN_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(CUSTOM_STAGE_DIR)" \
+			--opening-hand $(CUSTOM_OPENING_HAND); \
+	fi
+
 
 # ===== AI evaluation =====
 eval:
