@@ -99,13 +99,13 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
 
 # Training
-TRAIN_GAMES      ?= 50000
+TRAIN_GAMES      ?= 500
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 # "Magistus Fairy Tail"
-DECK             ?= "witchcrafter Id"
+DECK             ?= "magistus fairy tail"
 
 # Evaluation
 EVAL_GAMES       ?= 200
