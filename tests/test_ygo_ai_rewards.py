@@ -1,0 +1,135 @@
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from ygo_ai.rewards import (
+    ATTACK_STRONGER_MONSTER_PENALTY,
+    ATTACK_WEAKER_MONSTER_REWARD,
+    BOSS_SPECIAL_SUMMON_REWARD,
+    COMBO_STEP_REWARD,
+    DIRECT_ATTACK_REWARD,
+    EQUAL_STAT_ATTACK_PENALTY,
+    MONSTER_SET_PENALTY,
+    ComboRewardTracker,
+    attack_event_rewards,
+    board_transition_rewards,
+    terminal_reward,
+)
+
+
+def card(card_id, *, location="Main Monster Zone", position="face-up attack",
+         owner="me", overlay=False):
+    return SimpleNamespace(
+        card_id=str(card_id),
+        location=location,
+        position=position,
+        owner=owner,
+        overlay=overlay,
+    )
+
+
+def action(card_id, act_name, *, effect_id=0, msg_name="SELECT_IDLECMD"):
+    return SimpleNamespace(
+        card_id=str(card_id),
+        act_name=act_name,
+        effect_id=effect_id,
+        msg_name=msg_name,
+    )
+
+
+def test_terminal_rewards_match_agreed_values():
+    assert terminal_reward("win") == 5.0
+    assert terminal_reward("loss") == 0.0
+    assert terminal_reward("draw") == 0.0
+
+
+def test_attack_rewards_match_agreed_values():
+    rows = np.asarray([
+        [3000, 2500, 2500, 0, 1],  # beats weaker ATK
+        [2000, 2500, 2500, 0, 1],  # attacks stronger ATK
+        [2500, 2500, 2500, 0, 1],  # equal
+        [1500, 0, 0, 0, 0],        # direct
+    ], dtype=np.int32)
+
+    reward, events = attack_event_rewards(rows, 4)
+    assert reward == pytest.approx(
+        ATTACK_WEAKER_MONSTER_REWARD
+        + ATTACK_STRONGER_MONSTER_PENALTY
+        + EQUAL_STAT_ATTACK_PENALTY
+        + DIRECT_ATTACK_REWARD
+    )
+    assert events == {
+        "attacks_weaker": 1,
+        "direct_attacks": 1,
+        "attacks_stronger": 1,
+        "equal_stat_attacks": 1,
+    }
+
+
+def test_boss_summons_are_rewarded_only_when_they_enter_our_monster_zone():
+    before = [card("123")]
+    after = before + [
+        card("27548199"),
+        card("37260677"),
+        card("4026187"),
+    ]
+
+    reward, events = board_transition_rewards(before, after)
+    assert reward == pytest.approx(3 * BOSS_SPECIAL_SUMMON_REWARD)
+    assert events["summoned_borreload_savage_dragon"] == 1
+    assert events["summoned_zoroa_verethragna"] == 1
+    assert events["summoned_teller_of_fairy_tails"] == 1
+
+
+def test_monster_set_reward_requires_mset_and_new_face_down_monster():
+    before = [card("123")]
+    after = before + [card("456", position="face-down defense")]
+
+    reward, events = board_transition_rewards(
+        before, after, action("456", "MSet")
+    )
+    assert reward == MONSTER_SET_PENALTY
+    assert events["monster_sets"] == 1
+
+    no_set_reward, _ = board_transition_rewards(
+        before, after, action("456", "Activate")
+    )
+    assert no_set_reward == 0.0
+
+
+def test_combo_tracker_rewards_steps_only_when_sequence_advances():
+    tracker = ComboRewardTracker()
+    cards = [card("96228804")]
+
+    reward, events = tracker.observe(
+        action("96228804", "Activate", effect_id=2), cards
+    )
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
+
+    reward, events = tracker.observe(
+        action("34041788", "Activate", effect_id=1), cards
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
+
+
+def test_combo_tracker_resets_on_an_unexpected_idle_command():
+    tracker = ComboRewardTracker()
+    tracker.observe(action("96228804", "Activate", effect_id=2), [])
+
+    reward, events = tracker.observe(action("111", "Activate"), [])
+    assert reward == 0.0
+    assert events["combo_resets"] == 1
+    assert tracker.index == 0
+
+
+def test_combo_tracker_ignores_intermediate_selection_prompts():
+    tracker = ComboRewardTracker()
+    tracker.observe(action("96228804", "Activate", effect_id=2), [])
+
+    prompt = action("34041788", None, msg_name="SELECT_CARD")
+    reward, _ = tracker.observe(prompt, [])
+    assert reward == 0.0
+    assert tracker.index == 1
