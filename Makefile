@@ -99,19 +99,19 @@ RUNS_DIR        := $(CURDIR)/runs
 STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
 
 # Training
-TRAIN_GAMES      ?= 50000
+TRAIN_GAMES      ?= 3605
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 # "Magistus Fairy Tail"
-DECK             ?= "witchcrafter Id"
+DECK             ?= "Magistus Fairy Tail"
 
 # Evaluation
 EVAL_GAMES       ?= 200
 EVAL_SEED        ?= 30000
 
-STAGE_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
+STAGE_CHECKPOINT ?= $(STAGE1_DIR)/checkpoint_03600.pt
 
 # ===== AI training =====
 .PHONY: training evaluation
