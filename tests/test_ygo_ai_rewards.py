@@ -133,6 +133,62 @@ def test_regulus_empire_opening_rewards_three_separate_milestones():
     assert tracker.events["combo_steps_completed"] == 3
 
 
+def test_empire_rewards_verre_only_when_verre_enters_hand():
+    tracker = ComboRewardTracker()
+    opening_hand = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Hand"),
+    ]
+
+    # Complete the Regulus -> Empire search -> Empire activation opening.
+    tracker.observe(action("96228804", "Activate", effect_id=2), opening_hand, opening_hand)
+    with_empire = opening_hand + [card("34041788", location="Hand")]
+    tracker.observe(
+        action("34041788", None, msg_name="SELECT_CARD"),
+        with_empire,
+        opening_hand,
+    )
+    reward, _ = tracker.observe(
+        action("34041788", "Activate", effect_id=1),
+        with_empire,
+        with_empire,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert tracker.index == 3
+
+    # A selection prompt alone does not count as a successful Verre search.
+    wrong_target_prompt = action("96228804", None, msg_name="SELECT_CARD")
+    reward, events = tracker.observe(
+        wrong_target_prompt,
+        with_empire,
+        with_empire,
+    )
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
+    assert tracker.index == 3
+
+    # The milestone completes only when Verre is actually present in hand.
+    with_verre = with_empire + [card("22623509", location="Hand")]
+    reward, events = tracker.observe(
+        action("22623509", None, msg_name="SELECT_CARD"),
+        with_verre,
+        with_empire,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
+    assert tracker.index == 4
+
+    # Verre is now the next expected player-facing action.
+    reward, events = tracker.observe(
+        action("22623509", "Activate", effect_id=2),
+        with_verre,
+        with_verre,
+    )
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
+    assert tracker.index == 5
+
+
 def test_combo_tracker_resets_on_an_unexpected_idle_command():
     tracker = ComboRewardTracker()
     tracker.observe(action("96228804", "Activate", effect_id=2), [])
@@ -235,11 +291,14 @@ def test_full_combo_rewards_each_milestone_once():
             previous_board = [
                 card_item for card_item in board
                 if not (
-                    card_item.card_id == "34041788"
+                    card_item.card_id in step.required_hand
                     and card_item.location == "Hand"
                 )
             ]
-            board.append(card("34041788", location="Hand"))
+            board.extend(
+                card(card_id, location="Hand")
+                for card_id in step.required_hand
+            )
 
         step_action = action(
             step.card_id,
