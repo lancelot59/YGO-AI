@@ -243,10 +243,30 @@ class ComboRewardTracker:
     def _step_complete(cls, step, cards):
         if not all(cls._on_field(cards, cid) for cid in step.required_field):
             return False
+        if step.required_overlay:
+            host_ids = set(step.required_field)
+            host = next(
+                (
+                    card for card in (cards or ())
+                    if card.owner == "me"
+                    and card.card_id in host_ids
+                    and card.location == "Main Monster Zone"
+                ),
+                None,
+            )
+            if host is None or host.seq is None:
+                return False
+            host_seq = host.seq
+        else:
+            host_seq = None
+
         overlay_counts = Counter(
             str(card.card_id)
             for card in (cards or ())
-            if card.owner == "me" and card.overlay and card.card_id is not None
+            if card.owner == "me"
+            and card.overlay
+            and card.card_id is not None
+            and (host_seq is None or card.seq == host_seq)
         )
         required_counts = Counter(step.required_overlay)
         return all(overlay_counts[cid] >= count for cid, count in required_counts.items())
