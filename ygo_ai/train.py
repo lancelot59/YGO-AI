@@ -26,6 +26,11 @@ def main() -> None:
     parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
     parser.add_argument(
+        "--opening-hand",
+        nargs="+",
+        help="Cards forced into every opening hand (card names or numeric IDs; max 5)",
+    )
+    parser.add_argument(
         "--disable-basic-rewards",
         action="store_true",
         help="Disable attack, Monster Set, boss summon, and terminal rewards",
@@ -57,6 +62,7 @@ def main() -> None:
         device=args.device,
         output_dir=args.output_dir,
         ai_player=args.ai_player,
+        opening_hand=args.opening_hand,
     )
     if args.resume:
         trainer.load_checkpoint(args.resume)

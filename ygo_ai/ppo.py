@@ -140,6 +140,7 @@ class PPOTrainer:
         device: str = "cpu",
         output_dir: str | Path = "runs/ppo",
         ai_player: int = 0,
+        opening_hand: list[int | str] | None = None,
     ) -> None:
         self.deck = deck
         self.opponent_deck = opponent_deck
@@ -150,6 +151,7 @@ class PPOTrainer:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self.ai_player = ai_player
+        self.opening_hand = list(opening_hand) if opening_hand else None
 
         # Seed model initialization and minibatch shuffling reproducibly.
         torch.manual_seed(self.config.seed_start)
@@ -178,6 +180,7 @@ class PPOTrainer:
             "deck": self.deck,
             "opponent_deck": self.opponent_deck,
             "ai_player": self.ai_player,
+            "opening_hand": self.opening_hand,
             "games_trained": self.games_trained,
             "update_count": self.update_count,
             "model_shapes": {
@@ -231,6 +234,7 @@ class PPOTrainer:
             reward_mode="duel",
             episode_done_mode="duel",
             oppo_info=False,
+            opening_hand=self.opening_hand,
         )
 
     def _collect_episode(self, env, observation, seed: int):
