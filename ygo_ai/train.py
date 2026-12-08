@@ -25,6 +25,16 @@ def main() -> None:
     parser.add_argument("--resume", help="checkpoint to resume from")
     parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
+    parser.add_argument(
+        "--disable-basic-rewards",
+        action="store_true",
+        help="Disable attack, Monster Set, boss summon, and terminal rewards",
+    )
+    parser.add_argument(
+        "--disable-combo-rewards",
+        action="store_true",
+        help="Disable the ordered Magistus/Fairy Tail combo reward",
+    )
     args = parser.parse_args()
 
     config = PPOConfig(
@@ -37,6 +47,8 @@ def main() -> None:
         minibatch_size=args.minibatch_size,
         entropy_coef=args.entropy_coef,
         checkpoint_every=args.checkpoint_every,
+        enable_basic_rewards=not args.disable_basic_rewards,
+        enable_combo_rewards=not args.disable_combo_rewards,
     )
     trainer = PPOTrainer(
         args.deck,
