@@ -62,6 +62,11 @@ MAGISTUS_FAIRY_TAILS_COMBO = (
         reward_immediately=True,
     ),                                                            # Empire added
     ComboStep("34041788", "Activate", 1, reward_immediately=True), # Empire
+    ComboStep(
+        "22623509",
+        "AddToHand",
+        required_hand=("22623509",),
+    ),                                                            # Verre searched by Empire
     ComboStep("22623509", "Activate", 2),                         # Verre
     ComboStep("34755994", "SpSummon", required_field=("34755994",)),
     ComboStep("20714553", "SpSummon", required_field=("20714553",)),
