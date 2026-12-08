@@ -163,3 +163,36 @@ def test_combo_plan_contains_two_tails_activations_and_ends_at_alchemic():
     ]
     assert len(tails_activations) == 2
     assert MAGISTUS_FAIRY_TAILS_COMBO[-1].card_id == "65301952"
+
+
+
+def test_full_combo_rewards_each_milestone_once():
+    tracker = ComboRewardTracker()
+    cards_by_id = {
+        card_id
+        for step in MAGISTUS_FAIRY_TAILS_COMBO
+        for card_id in step.required_field
+    }
+    board = [card(card_id) for card_id in cards_by_id]
+    board.extend([
+        card("86937530", overlay=True),
+        card("86937530", overlay=True),
+        card("19144622", overlay=True),
+    ])
+
+    total = 0.0
+    for step in MAGISTUS_FAIRY_TAILS_COMBO:
+        step_reward, _ = tracker.observe(
+            action(
+                step.card_id,
+                step.act_name,
+                effect_id=step.effect_id or 0,
+            ),
+            board,
+        )
+        total += step_reward
+
+    assert total == pytest.approx(
+        len(MAGISTUS_FAIRY_TAILS_COMBO) * COMBO_STEP_REWARD
+    )
+    assert tracker.index == 0
