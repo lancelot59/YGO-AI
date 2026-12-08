@@ -47,12 +47,22 @@ class ComboStep:
     required_field: tuple[str, ...] = ()
     required_graveyard: tuple[str, ...] = ()
     required_overlay: tuple[str, ...] = ()
+    required_hand: tuple[str, ...] = ()
+    reward_immediately: bool = False
 
 
 MAGISTUS_FAIRY_TAILS_COMBO = (
-    ComboStep("96228804", "Activate", 2),                 # Regulus
-    ComboStep("34041788", "Activate", 1),                 # Empire of Endymion
-    ComboStep("22623509", "Activate", 2),                 # Verre
+    # Give the opening three separate learning signals:
+    # 1) activate Regulus, 2) confirm Empire entered our hand, 3) activate Empire.
+    ComboStep("96228804", "Activate", 2, reward_immediately=True),  # Regulus
+    ComboStep(
+        "34041788",
+        "AddToHand",
+        required_hand=("34041788",),
+        reward_immediately=True,
+    ),                                                            # Empire added
+    ComboStep("34041788", "Activate", 1, reward_immediately=True), # Empire
+    ComboStep("22623509", "Activate", 2),                         # Verre
     ComboStep("34755994", "SpSummon", required_field=("34755994",)),
     ComboStep("20714553", "SpSummon", required_field=("20714553",)),
     ComboStep("34755994", "Activate", 3),                 # Artemis
@@ -253,6 +263,16 @@ class ComboRewardTracker:
             any(
                 card.owner == "me"
                 and card.card_id == cid
+                and card.location == "Hand"
+                for card in (cards or ())
+            )
+            for cid in step.required_hand
+        ):
+            return False
+        if not all(
+            any(
+                card.owner == "me"
+                and card.card_id == cid
                 and card.location == "Graveyard"
                 for card in (cards or ())
             )
@@ -297,7 +317,7 @@ class ComboRewardTracker:
             and (step.effect_id is None or action.effect_id == step.effect_id)
         )
 
-    def observe(self, action, cards_after):
+    def observe(self, action, cards_after, cards_before=None):
         """Return (reward, event_counts) for this environment decision."""
         reward = 0.0
         emitted = {
@@ -305,6 +325,29 @@ class ComboRewardTracker:
             "combo_resets": 0,
             "combo_completions": 0,
         }
+
+        # Some milestones are state transitions rather than player commands.
+        # In particular, Regulus's trigger adds Empire during a selection prompt.
+        if self.index < len(MAGISTUS_FAIRY_TAILS_COMBO):
+            expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
+            if expected.act_name == "AddToHand":
+                now_complete = self._step_complete(expected, cards_after)
+                was_complete = (
+                    self._step_complete(expected, cards_before)
+                    if cards_before is not None
+                    else False
+                )
+                if now_complete and not was_complete:
+                    reward += COMBO_STEP_REWARD
+                    emitted["combo_steps_completed"] += 1
+                    self.events["combo_steps_completed"] += 1
+                    self.index += 1
+                elif action is not None and action.msg_name == "SELECT_IDLECMD":
+                    # We returned to a player command without adding Empire.
+                    self.reset()
+                    emitted["combo_resets"] += 1
+                    self.events["combo_resets"] += 1
+                return reward, emitted
 
         # The final summon may require subsequent material/position prompts.
         if self.pending_final:
@@ -333,21 +376,30 @@ class ComboRewardTracker:
 
         expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
         if self._matches(action, expected):
-            # Advancing to the next milestone confirms the previous step.
+            # These opening milestones are rewarded as soon as the chosen
+            # activation is observed; later steps retain completion-on-advance.
+            if expected.reward_immediately:
+                reward += COMBO_STEP_REWARD
+                emitted["combo_steps_completed"] += 1
+                self.events["combo_steps_completed"] += 1
+
+            # Advancing to the next milestone confirms the previous step unless
+            # that previous milestone already paid immediately on completion.
             if self.index > 0:
                 previous = MAGISTUS_FAIRY_TAILS_COMBO[self.index - 1]
-                if self._step_complete(previous, cards_after):
-                    reward += COMBO_STEP_REWARD
-                    emitted["combo_steps_completed"] += 1
-                    self.events["combo_steps_completed"] += 1
-                elif previous.required_field:
-                    self.reset()
-                    emitted["combo_resets"] += 1
-                    self.events["combo_resets"] += 1
-                    # A failed transition cannot be treated as a completed combo.
-                    if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
-                        self.index = 1
-                    return reward, emitted
+                if not previous.reward_immediately:
+                    if self._step_complete(previous, cards_after):
+                        reward += COMBO_STEP_REWARD
+                        emitted["combo_steps_completed"] += 1
+                        self.events["combo_steps_completed"] += 1
+                    elif previous.required_field:
+                        self.reset()
+                        emitted["combo_resets"] += 1
+                        self.events["combo_resets"] += 1
+                        # A failed transition cannot be treated as a completed combo.
+                        if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
+                            self.index = 1
+                        return reward, emitted
 
             self.index += 1
             if self.index == len(MAGISTUS_FAIRY_TAILS_COMBO):
