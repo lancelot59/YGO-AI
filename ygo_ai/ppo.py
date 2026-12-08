@@ -16,9 +16,12 @@ from torch import nn
 
 from .policy import ActionScoringPolicy, PolicyObservation
 from .rewards import (
+    ComboRewardTracker,
     terminal_reward,
     transition_reward,
 )
+
+from ygoenv.decoding import decode_actions, decode_cards
 
 
 @dataclass
@@ -37,6 +40,8 @@ class PPOConfig:
     seed_start: int = 42
     total_games: int = 1000
     checkpoint_every: int = 10
+    enable_basic_rewards: bool = True
+    enable_combo_rewards: bool = True
 
 
 def compute_gae(
@@ -244,11 +249,24 @@ class PPOTrainer:
             "attacks_weaker": 0,
             "direct_attacks": 0,
             "attacks_stronger": 0,
-            "zero_atk_attacks": 0,
             "equal_stat_attacks": 0,
+            "monster_sets": 0,
+            "summoned_borreload_savage_dragon": 0,
+            "summoned_zoroa_verethragna": 0,
+            "summoned_teller_of_fairy_tails": 0,
+            "combo_steps_completed": 0,
+            "combo_resets": 0,
+            "combo_completions": 0,
         }
 
         shaped_reward_total = 0.0
+        basic_reward_total = 0.0
+        combo_reward_total = 0.0
+        combo_tracker = (
+            ComboRewardTracker()
+            if self.config.enable_combo_rewards
+            else None
+        )
 
         self.model.eval()
 
@@ -266,6 +284,15 @@ class PPOTrainer:
             values.append(value)
             rewards.append(0.0)
 
+            # Decode the selected legal action and the board before stepping.
+            decoded_actions = decode_actions(observation["actions_"])
+            selected_action = (
+                decoded_actions[action]
+                if 0 <= action < len(decoded_actions)
+                else None
+            )
+            previous_cards = decode_cards(observation["cards_"])
+
             # Take the action and receive the next observation.
             observation, _, terminated, truncated, infos = env.step(
                 np.asarray([action], dtype=np.int32)
@@ -273,19 +300,35 @@ class PPOTrainer:
 
             decisions += 1
             terminal_info = infos[0] if infos else {}
+            current_cards = decode_cards(observation["cards_"])
 
-            # Calculate event-based rewards from the state transition.
-            step_reward, step_events = transition_reward(
-                battle_events=terminal_info.get("battle_events"),
-                battle_event_count=terminal_info.get(
-                    "battle_event_count"
-                ),
-            )
+            if self.config.enable_basic_rewards:
+                basic_step_reward, basic_events = transition_reward(
+                    action=selected_action,
+                    previous_cards=previous_cards,
+                    current_cards=current_cards,
+                    battle_events=terminal_info.get("battle_events"),
+                    battle_event_count=terminal_info.get("battle_event_count"),
+                )
+            else:
+                basic_step_reward = 0.0
+                basic_events = {}
 
+            combo_step_reward = 0.0
+            combo_events = {}
+            if combo_tracker is not None:
+                combo_step_reward, combo_events = combo_tracker.observe(
+                    selected_action,
+                    current_cards,
+                )
+
+            step_reward = basic_step_reward + combo_step_reward
             rewards[-1] += step_reward
             shaped_reward_total += step_reward
+            basic_reward_total += basic_step_reward
+            combo_reward_total += combo_step_reward
 
-            for event_name, event_count in step_events.items():
+            for event_name, event_count in {**basic_events, **combo_events}.items():
                 reward_events[event_name] += event_count
 
             if bool(terminated[0]) or bool(truncated[0]):
@@ -294,11 +337,13 @@ class PPOTrainer:
 
                 # Terminal rewards are added to any shaping reward already
                 # assigned to this final decision.
-                if winner == self.ai_player:
-                    rewards[-1] += terminal_reward("win")
-
-                elif winner == 1 - self.ai_player:
-                    rewards[-1] += terminal_reward("loss")
+                if self.config.enable_basic_rewards:
+                    if winner == self.ai_player:
+                        rewards[-1] += terminal_reward("win")
+                    elif winner == 1 - self.ai_player:
+                        rewards[-1] += terminal_reward("loss")
+                    else:
+                        rewards[-1] += terminal_reward("draw")
 
                 break
 
@@ -338,7 +383,7 @@ class PPOTrainer:
         elif winner == 1 - self.ai_player:
             outcome = "loss"
         else:
-            outcome = "unknown"
+            outcome = "draw"
 
         episode = {
             "states": states,
@@ -357,6 +402,8 @@ class PPOTrainer:
             ),
             "reward_events": reward_events,
             "shaped_reward": shaped_reward_total,
+            "basic_shaped_reward": basic_reward_total,
+            "combo_shaped_reward": combo_reward_total,
         }
 
         return episode, observation
@@ -616,13 +663,27 @@ class PPOTrainer:
                         "attacks_weaker",
                         "direct_attacks",
                         "attacks_stronger",
-                        "zero_atk_attacks",
                         "equal_stat_attacks",
+                        "monster_sets",
+                        "summoned_borreload_savage_dragon",
+                        "summoned_zoroa_verethragna",
+                        "summoned_teller_of_fairy_tails",
+                        "combo_steps_completed",
+                        "combo_resets",
+                        "combo_completions",
                     )
                 }
 
                 shaped_reward = sum(
                     episode["shaped_reward"]
+                    for episode in batch_episodes
+                )
+                basic_shaped_reward = sum(
+                    episode["basic_shaped_reward"]
+                    for episode in batch_episodes
+                )
+                combo_shaped_reward = sum(
+                    episode["combo_shaped_reward"]
                     for episode in batch_episodes
                 )
 
@@ -641,6 +702,8 @@ class PPOTrainer:
                         ])
                     ),
                     "shaped_reward": shaped_reward,
+                    "basic_shaped_reward": basic_shaped_reward,
+                    "combo_shaped_reward": combo_shaped_reward,
                     **event_totals,
                     **metrics,
                 }
