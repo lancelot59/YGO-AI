@@ -138,6 +138,22 @@ def test_combo_tracker_ignores_intermediate_selection_prompts():
 
 
 
+def test_teller_step_requires_wiccat_and_snow_in_graveyard():
+    teller_step = MAGISTUS_FAIRY_TAILS_COMBO[-2]
+    valid_board = [
+        card("4026187"),
+        card("27632520", location="Graveyard"),
+        card("55623480", location="Graveyard"),
+    ]
+    assert ComboRewardTracker._step_complete(teller_step, valid_board)
+
+    missing_snow = [
+        card("4026187"),
+        card("27632520", location="Graveyard"),
+    ]
+    assert not ComboRewardTracker._step_complete(teller_step, missing_snow)
+
+
 def test_combo_requires_teller_and_alchemic_with_luna_luna_matchgiru():
     final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
     valid_board = [
@@ -177,20 +193,27 @@ def test_combo_plan_contains_two_tails_activations_and_ends_at_alchemic():
 
 def test_full_combo_rewards_each_milestone_once():
     tracker = ComboRewardTracker()
-    cards_by_id = {
-        card_id
-        for step in MAGISTUS_FAIRY_TAILS_COMBO
-        for card_id in step.required_field
-    }
-    board = [card(card_id) for card_id in cards_by_id]
-    board.extend([
-        card("86937530", overlay=True),
-        card("86937530", overlay=True),
-        card("19144622", overlay=True),
-    ])
-
     total = 0.0
-    for step in MAGISTUS_FAIRY_TAILS_COMBO:
+    for index, step in enumerate(MAGISTUS_FAIRY_TAILS_COMBO):
+        field_ids = {
+            card_id
+            for prior in MAGISTUS_FAIRY_TAILS_COMBO[:index + 1]
+            for card_id in prior.required_field
+        }
+        graveyard_ids = set()
+        if index >= len(MAGISTUS_FAIRY_TAILS_COMBO) - 2:
+            field_ids.discard("27632520")
+            graveyard_ids.update(("27632520", "55623480"))
+
+        board = [card(card_id) for card_id in field_ids]
+        board.extend(card(card_id, location="Graveyard") for card_id in graveyard_ids)
+        if index == len(MAGISTUS_FAIRY_TAILS_COMBO) - 1:
+            board.extend([
+                card("86937530", overlay=True),
+                card("86937530", overlay=True),
+                card("19144622", overlay=True),
+            ])
+
         step_reward, _ = tracker.observe(
             action(
                 step.card_id,
