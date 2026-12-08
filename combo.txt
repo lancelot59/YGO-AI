@@ -1,0 +1,37 @@
+Activate regulus in hand to reveal a spellcaster and special summon regulus
+regulus trigger: target: empire of endymion
+activate empire: target: verre, the maid of endymion
+activate verre to special summon itself
+verre trigger: target: verre magic - Lacrima of Light
+Link summon artemis, the magistus moon maiden
+Link summon Endymion, the crescent of magistus
+Endymion trigger: target: itself, then target artemis
+activate Artemis: target: spenta, the magistus sealer
+activate spenta: target: crowley, the Gifted magistus
+Crowley trigger: special summon crowley.
+crowley trigger: fusion summon Zoroa, The magistus verethragna. materials: crowley, endymion.
+Activate verre magic: target: Witchcrafter Genni
+Activate Genni: target: Verre magic. Special summon from deck: Zoroa, the Magistus of flame
+Activate Zoroa, the Magistus of flame: target: itself. Target: Artemis
+Zoroa, the Magistus of flame trigger: target: Regulus
+Activate Spenta: target Regulus. Target: Endymion
+Special summon Magistus Chorozo. Materials: Endymion and Artemis.
+Synchro summon Borreload Savage Dragon in extra monster zone. materials: Zoroa, the magistus of flame, Regulus
+Borreload trigger: Target: Endymion.
+activate Zoroa, the magistus of verethragna: target: artemis
+Special summon Chorozo. Materials: endymion and Artemis.
+xyz summon wiccat. Materials: chorozo and chorozo
+Activate wiccat. Target: matchgiru and "Tails of the Fairy Tails"
+Activate matchgiru to special summon from graveyard
+Matchgiru trigger: target: Fairy tail ball
+Activate Fairy tail ball
+Fairy tail ball trigger: Target: Luna
+Activate "Tails of the Fairy tails" to equip to wiccat
+"tails of the fairy tails" trigger: target: Luna
+Luna trigger: target: Luna
+normal summon: luna
+luna trigger: target: snow
+activate "tails of the fairy tails": fusion summon teller of the fairy tails. Materials: wiccat and snow.
+xyz summon alchemic Magician. materials: luna, luna, and snow
+end phase.
+alchemic magician effect: set super polymerization.

@@ -96,7 +96,7 @@ PYTHON          ?= python3
 YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
 
 RUNS_DIR        := $(CURDIR)/runs
-STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
+STAGE1_DIR      := $(RUNS_DIR)/custom_hand
 CUSTOM_STAGE_DIR ?= $(RUNS_DIR)/custom_hand
 CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
@@ -265,8 +265,11 @@ eval-full:
 		--deterministic \
 		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
-EVAL_TRACE_INPUT ?= 30071
+EVAL_TRACE_INPUT ?= 30005
 format-script:
-	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces/game_$(EVAL_TRACE_INPUT).json
+	python3 scripts/format_trace.py runs/custom_hand/eval_traces/game_$(EVAL_TRACE_INPUT).json
 format-script-all:
-	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces
+	python3 scripts/format_trace.py runs/custom_hand/eval_traces
+
+zip:
+	zip data.zip runs/custom_hand/training_log.json combo.txt
