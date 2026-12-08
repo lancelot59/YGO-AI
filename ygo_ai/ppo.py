@@ -643,8 +643,8 @@ class PPOTrainer:
                     for episode in batch_episodes
                 )
 
-                unknown = sum(
-                    episode["outcome"] == "unknown"
+                draws = sum(
+                    episode["outcome"] == "draw"
                     for episode in batch_episodes
                 )
 
@@ -692,7 +692,7 @@ class PPOTrainer:
                     "games_trained": self.games_trained,
                     "wins": wins,
                     "losses": losses,
-                    "unknown": unknown,
+                    "draws": draws,
                     "incomplete": incomplete,
                     "win_rate": wins / max(1, wins + losses),
                     "average_decisions": float(
