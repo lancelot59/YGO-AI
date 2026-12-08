@@ -324,6 +324,7 @@ class PPOTrainer:
                 combo_step_reward, combo_events = combo_tracker.observe(
                     selected_action,
                     current_cards,
+                    previous_cards,
                 )
 
             step_reward = basic_step_reward + combo_step_reward
