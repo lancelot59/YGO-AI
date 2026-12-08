@@ -102,7 +102,7 @@ CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
-TRAIN_GAMES      ?= 500
+TRAIN_GAMES      ?= 3000
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
@@ -215,8 +215,8 @@ eval-random:
 
 
 # ===== Individual evaluation traces =====
-EVAL_TRACE_GAMES ?= 10
-EVAL_TRACE_SEED ?= 30000
+EVAL_TRACE_GAMES ?= 1
+EVAL_TRACE_SEED ?= 30005
 EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
 
 # ===== Individual evaluation games with traces =====
@@ -272,4 +272,4 @@ format-script-all:
 	python3 scripts/format_trace.py runs/custom_hand/eval_traces
 
 zip:
-	zip data.zip runs/custom_hand/training_log.json combo.txt
+	zip data.zip runs/custom_hand/training_log.json combo.txt runs/custom_hand/eval_traces/game_30005.json
