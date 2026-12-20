@@ -409,13 +409,11 @@ def test_full_combo_rewards_each_milestone_once():
 
         previous_board = list(board)
         if step.act_name == "AddToHand":
-            previous_board = [
-                card_item for card_item in board
-                if not (
-                    card_item.card_id in step.required_hand
-                    and card_item.location == "Hand"
-                )
-            ]
+            previous_board = list(board)
+            previous_board.extend(
+                card(card_id, location="Deck")
+                for card_id in step.required_hand
+            )
             board.extend(
                 card(card_id, location="Hand")
                 for card_id in step.required_hand
