@@ -102,7 +102,7 @@ CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
-TRAIN_GAMES      ?= 3000
+TRAIN_GAMES      ?= 500
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
@@ -216,7 +216,7 @@ eval-random:
 
 # ===== Individual evaluation traces =====
 EVAL_TRACE_GAMES ?= 1
-EVAL_TRACE_SEED ?= 30005
+EVAL_TRACE_SEED ?= 30006
 EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
 
 # ===== Individual evaluation games with traces =====
@@ -265,7 +265,7 @@ eval-full:
 		--deterministic \
 		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
-EVAL_TRACE_INPUT ?= 30005
+EVAL_TRACE_INPUT ?= 30006
 format-script:
 	python3 scripts/format_trace.py runs/custom_hand/eval_traces/game_$(EVAL_TRACE_INPUT).json
 format-script-all:
