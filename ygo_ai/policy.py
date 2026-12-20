@@ -70,7 +70,7 @@ class PolicyObservation:
         if combo_progress_index is not None:
             if not 0 <= combo_progress_index < COMBO_PROGRESS_SIZE:
                 raise ValueError(
-                    f\"combo_progress_index must be in [0, {COMBO_PROGRESS_SIZE}), got {combo_progress_index}\"
+                    f"combo_progress_index must be in [0, {COMBO_PROGRESS_SIZE}), got {combo_progress_index}"
                 )
             progress[combo_progress_index] = 1.0
 
