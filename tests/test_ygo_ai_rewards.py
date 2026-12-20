@@ -11,6 +11,7 @@ from ygo_ai.rewards import (
     DIRECT_ATTACK_REWARD,
     EQUAL_STAT_ATTACK_PENALTY,
     MONSTER_SET_PENALTY,
+    NON_COMBO_ACTION_PENALTY,
     MAGISTUS_FAIRY_TAILS_COMBO,
     ComboRewardTracker,
     attack_event_rewards,
@@ -184,6 +185,35 @@ def test_empire_rewards_verre_only_when_verre_enters_hand():
     assert reward == 0.0
     assert events["combo_steps_completed"] == 0
     assert tracker.index == 5
+
+
+def test_non_combo_idle_commands_receive_small_penalty():
+    tracker = ComboRewardTracker()
+
+    # Non-combo idle commands are penalized even before the combo starts.
+    reward, events = tracker.observe(action("111", "Activate"), [])
+    assert reward == pytest.approx(NON_COMBO_ACTION_PENALTY)
+    assert events["non_combo_actions_penalized"] == 1
+    assert tracker.index == 0
+
+    # Start the combo, then take another unrelated idle action.
+    reward, _ = tracker.observe(action("96228804", "Activate", effect_id=2), [])
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    reward, events = tracker.observe(action("111", "Summon"), [])
+    assert reward == pytest.approx(NON_COMBO_ACTION_PENALTY)
+    assert events["non_combo_actions_penalized"] == 1
+    assert tracker.index == 0
+
+
+def test_combo_idle_action_is_not_penalized_even_if_out_of_order():
+    tracker = ComboRewardTracker()
+    tracker.observe(action("96228804", "Activate", effect_id=2), [])
+
+    # Spenta is a configured combo action, even though it is not the next step.
+    reward, events = tracker.observe(action("42544773", "Activate", effect_id=2), [])
+    assert reward == 0.0
+    assert events["non_combo_actions_penalized"] == 0
+    assert tracker.index == 0  # Strict ordering still resets the attempt.
 
 
 def test_combo_tracker_resets_on_an_unexpected_idle_command():
