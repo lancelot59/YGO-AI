@@ -324,8 +324,22 @@ class ComboRewardTracker:
             and (step.effect_id is None or action.effect_id == step.effect_id)
         )
 
+    @staticmethod
+    def _hand_counts(cards):
+        counts = Counter()
+        for card in cards or ():
+            if card.owner == "me" and card.location == "Hand" and card.card_id is not None:
+                counts[str(card.card_id)] += 1
+        return counts
+
     def observe(self, action, cards_after, cards_before=None):
-        """Return (reward, event_counts) for this environment decision."""
+        """Return (reward, event_counts) for this environment decision.
+
+        AddToHand milestones are detected from board-state transitions, not
+        from SELECT_CARD prompts. This is important because SELECT_CARD is
+        also used for reveals (for example Regulus revealing a Spellcaster),
+        while searches can resolve during other prompt types.
+        """
         reward = 0.0
         emitted = {
             "combo_steps_completed": 0,
@@ -344,37 +358,39 @@ class ComboRewardTracker:
             emitted["combo_resets"] += 1
             self.events["combo_resets"] += 1
 
-        # Search milestones are SELECT_CARD decisions. Penalize the wrong
-        # target immediately, while the policy is choosing it.
+        # A search milestone completes only when the expected card actually
+        # enters our hand. Merely selecting/revealing a card already in hand
+        # produces no hand-count transition and therefore cannot be mistaken
+        # for a search target.
         if self.index < len(MAGISTUS_FAIRY_TAILS_COMBO):
             expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
             if expected.act_name == "AddToHand":
-                if action is not None and action.msg_name == "SELECT_CARD":
-                    selected_id = (
-                        str(action.card_id)
-                        if action.card_id is not None
-                        else None
-                    )
-                    if selected_id is not None and selected_id != expected.card_id:
-                        penalize()
-                        reset_attempt()
-                        return reward, emitted
-
-                    now_complete = self._step_complete(expected, cards_after)
-                    was_complete = (
-                        self._step_complete(expected, cards_before)
-                        if cards_before is not None
-                        else False
-                    )
-                    if selected_id == expected.card_id and now_complete and not was_complete:
+                if cards_before is not None:
+                    before_hand = self._hand_counts(cards_before)
+                    after_hand = self._hand_counts(cards_after)
+                    added_to_hand = {
+                        card_id: count - before_hand[card_id]
+                        for card_id, count in after_hand.items()
+                        if count > before_hand[card_id]
+                    }
+                    if added_to_hand.get(expected.card_id, 0) > 0:
                         reward += COMBO_STEP_REWARD
                         emitted["combo_steps_completed"] += 1
                         self.events["combo_steps_completed"] += 1
                         self.index += 1
-                    return reward, emitted
+                        return reward, emitted
 
+                    # A different card entering our hand while this exact
+                    # search is pending is a wrong search result. Do not
+                    # penalize selections that leave hand contents unchanged.
+                    if added_to_hand:
+                        penalize()
+                        reset_attempt()
+                        return reward, emitted
+
+                # Reaching the next player-action menu without the required
+                # card entering hand means the expected search was skipped.
                 if action is not None and action.msg_name == "SELECT_IDLECMD":
-                    # The expected search was skipped or failed to resolve.
                     penalize()
                     reset_attempt()
                 return reward, emitted
