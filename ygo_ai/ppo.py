@@ -17,6 +17,7 @@ from torch import nn
 from .policy import ActionScoringPolicy, PolicyObservation
 from .rewards import (
     ComboRewardTracker,
+    MAGISTUS_FAIRY_TAILS_COMBO,
     terminal_reward,
     transition_reward,
 )
@@ -119,6 +120,16 @@ def _stack_observations(
             dtype=torch.bool,
             device=device,
         ),
+        "combo_progress": torch.as_tensor(
+            np.stack([
+                o.combo_progress
+                if o.combo_progress is not None
+                else np.zeros(len(MAGISTUS_FAIRY_TAILS_COMBO), dtype=np.float32)
+                for o in observations
+            ]),
+            dtype=torch.float32,
+            device=device,
+        ),
     }
 
 
@@ -172,7 +183,7 @@ class PPOTrainer:
         path = self.output_dir / name
 
         payload = {
-            "format_version": 1,
+            "format_version": 2,
             "algorithm": "PPO",
             "model_state_dict": self.model.state_dict(),
             "optimizer_state_dict": self.optimizer.state_dict(),
@@ -188,6 +199,7 @@ class PPOTrainer:
                 "global_size": self.model.global_size,
                 "history_shape": self.model.history_shape,
                 "action_shape": self.model.action_shape,
+                "combo_progress_size": self.model.combo_progress_size,
                 "state_hidden": self.model.state_hidden,
                 "state_size": self.model.state_size,
             },
@@ -276,7 +288,12 @@ class PPOTrainer:
         self.model.eval()
 
         while decisions < self.config.max_decisions:
-            state = PolicyObservation.from_raw(observation)
+            state = PolicyObservation.from_raw(
+                observation,
+                combo_progress_index=(
+                    combo_tracker.index if combo_tracker is not None else None
+                ),
+            )
 
             action, log_prob, value = self.model.act(
                 state,
@@ -357,7 +374,12 @@ class PPOTrainer:
         bootstrap = 0.0
 
         if not done:
-            final_state = PolicyObservation.from_raw(observation)
+            final_state = PolicyObservation.from_raw(
+                observation,
+                combo_progress_index=(
+                    combo_tracker.index if combo_tracker is not None else None
+                ),
+            )
 
             bootstrap = self.model.act(
                 final_state,

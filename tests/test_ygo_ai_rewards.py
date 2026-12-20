@@ -154,18 +154,7 @@ def test_empire_rewards_verre_only_when_verre_enters_hand():
     assert reward == pytest.approx(COMBO_STEP_REWARD)
     assert tracker.index == 3
 
-    # A selection prompt alone does not count as a successful Verre search.
-    wrong_target_prompt = action("96228804", None, msg_name="SELECT_CARD")
-    reward, events = tracker.observe(
-        wrong_target_prompt,
-        with_empire,
-        with_empire,
-    )
-    assert reward == 0.0
-    assert events["combo_steps_completed"] == 0
-    assert tracker.index == 3
-
-    # The milestone completes only when Verre is actually present in hand.
+    # The milestone completes when the selected Verre target actually enters hand.
     with_verre = with_empire + [card("22623509", location="Hand")]
     reward, events = tracker.observe(
         action("22623509", None, msg_name="SELECT_CARD"),
@@ -205,15 +194,39 @@ def test_non_combo_idle_commands_receive_small_penalty():
     assert tracker.index == 0
 
 
-def test_combo_idle_action_is_not_penalized_even_if_out_of_order():
+def test_out_of_order_combo_action_is_penalized_even_if_it_appears_later():
     tracker = ComboRewardTracker()
     tracker.observe(action("96228804", "Activate", effect_id=2), [])
 
-    # Spenta is a configured combo action, even though it is not the next step.
+    # Spenta is part of the combo, but it is not the currently expected step.
     reward, events = tracker.observe(action("42544773", "Activate", effect_id=2), [])
-    assert reward == 0.0
-    assert events["non_combo_actions_penalized"] == 0
-    assert tracker.index == 0  # Strict ordering still resets the attempt.
+    assert reward == pytest.approx(NON_COMBO_ACTION_PENALTY)
+    assert events["non_combo_actions_penalized"] == 1
+    assert events["combo_resets"] == 1
+    assert tracker.index == 0
+
+
+def test_wrong_empire_search_target_is_penalized_at_select_card_decision():
+    tracker = ComboRewardTracker()
+    opening_hand = [card("96228804", location="Hand")]
+    tracker.observe(action("96228804", "Activate", effect_id=2), opening_hand, opening_hand)
+    with_empire = opening_hand + [card("34041788", location="Hand")]
+    tracker.observe(
+        action("34041788", None, msg_name="SELECT_CARD"),
+        with_empire,
+        opening_hand,
+    )
+    tracker.observe(action("34041788", "Activate", effect_id=1), with_empire, with_empire)
+
+    reward, events = tracker.observe(
+        action("96228804", None, msg_name="SELECT_CARD"),
+        with_empire,
+        with_empire,
+    )
+    assert reward == pytest.approx(NON_COMBO_ACTION_PENALTY)
+    assert events["non_combo_actions_penalized"] == 1
+    assert events["combo_resets"] == 1
+    assert tracker.index == 0
 
 
 def test_combo_tracker_resets_on_an_unexpected_idle_command():
@@ -221,7 +234,8 @@ def test_combo_tracker_resets_on_an_unexpected_idle_command():
     tracker.observe(action("96228804", "Activate", effect_id=2), [])
 
     reward, events = tracker.observe(action("111", "Activate"), [])
-    assert reward == 0.0
+    assert reward == pytest.approx(NON_COMBO_ACTION_PENALTY)
+    assert events["non_combo_actions_penalized"] == 1
     assert events["combo_resets"] == 1
     assert tracker.index == 0
 

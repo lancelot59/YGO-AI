@@ -334,37 +334,49 @@ class ComboRewardTracker:
             "non_combo_actions_penalized": 0,
         }
 
-        # Every player-facing idle command outside the configured combo receives
-        # a small penalty, even before a combo attempt has started.
-        if (
-            action is not None
-            and action.msg_name == "SELECT_IDLECMD"
-            and not any(self._matches(action, step) for step in MAGISTUS_FAIRY_TAILS_COMBO)
-        ):
+        def penalize():
+            nonlocal reward
             reward += NON_COMBO_ACTION_PENALTY
             emitted["non_combo_actions_penalized"] += 1
 
-        # Some milestones are state transitions rather than player commands.
-        # In particular, Regulus's trigger adds Empire during a selection prompt.
+        def reset_attempt():
+            self.reset()
+            emitted["combo_resets"] += 1
+            self.events["combo_resets"] += 1
+
+        # Search milestones are SELECT_CARD decisions. Penalize the wrong
+        # target immediately, while the policy is choosing it.
         if self.index < len(MAGISTUS_FAIRY_TAILS_COMBO):
             expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
             if expected.act_name == "AddToHand":
-                now_complete = self._step_complete(expected, cards_after)
-                was_complete = (
-                    self._step_complete(expected, cards_before)
-                    if cards_before is not None
-                    else False
-                )
-                if now_complete and not was_complete:
-                    reward += COMBO_STEP_REWARD
-                    emitted["combo_steps_completed"] += 1
-                    self.events["combo_steps_completed"] += 1
-                    self.index += 1
-                elif action is not None and action.msg_name == "SELECT_IDLECMD":
-                    # We returned to a player command without adding Empire.
-                    self.reset()
-                    emitted["combo_resets"] += 1
-                    self.events["combo_resets"] += 1
+                if action is not None and action.msg_name == "SELECT_CARD":
+                    selected_id = (
+                        str(action.card_id)
+                        if action.card_id is not None
+                        else None
+                    )
+                    if selected_id is not None and selected_id != expected.card_id:
+                        penalize()
+                        reset_attempt()
+                        return reward, emitted
+
+                    now_complete = self._step_complete(expected, cards_after)
+                    was_complete = (
+                        self._step_complete(expected, cards_before)
+                        if cards_before is not None
+                        else False
+                    )
+                    if selected_id == expected.card_id and now_complete and not was_complete:
+                        reward += COMBO_STEP_REWARD
+                        emitted["combo_steps_completed"] += 1
+                        self.events["combo_steps_completed"] += 1
+                        self.index += 1
+                    return reward, emitted
+
+                if action is not None and action.msg_name == "SELECT_IDLECMD":
+                    # The expected search was skipped or failed to resolve.
+                    penalize()
+                    reset_attempt()
                 return reward, emitted
 
         # The final summon may require subsequent material/position prompts.
@@ -378,15 +390,9 @@ class ComboRewardTracker:
                 self.events["combo_completions"] += 1
                 self.reset()
             elif self._on_field(cards_after, ALCHEMIC_MAGICIAN):
-                # The Xyz Monster appeared, but the specified materials were not used.
-                self.reset()
-                emitted["combo_resets"] += 1
-                self.events["combo_resets"] += 1
+                reset_attempt()
             elif action is not None and action.msg_name == "SELECT_IDLECMD":
-                # We reached another player command without completing the summon.
-                self.reset()
-                emitted["combo_resets"] += 1
-                self.events["combo_resets"] += 1
+                reset_attempt()
             return reward, emitted
 
         if action is None or action.msg_name != "SELECT_IDLECMD":
@@ -394,15 +400,11 @@ class ComboRewardTracker:
 
         expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
         if self._matches(action, expected):
-            # These opening milestones are rewarded as soon as the chosen
-            # activation is observed; later steps retain completion-on-advance.
             if expected.reward_immediately:
                 reward += COMBO_STEP_REWARD
                 emitted["combo_steps_completed"] += 1
                 self.events["combo_steps_completed"] += 1
 
-            # Advancing to the next milestone confirms the previous step unless
-            # that previous milestone already paid immediately on completion.
             if self.index > 0:
                 previous = MAGISTUS_FAIRY_TAILS_COMBO[self.index - 1]
                 if not previous.reward_immediately:
@@ -411,10 +413,7 @@ class ComboRewardTracker:
                         emitted["combo_steps_completed"] += 1
                         self.events["combo_steps_completed"] += 1
                     elif previous.required_field:
-                        self.reset()
-                        emitted["combo_resets"] += 1
-                        self.events["combo_resets"] += 1
-                        # A failed transition cannot be treated as a completed combo.
+                        reset_attempt()
                         if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
                             self.index = 1
                         return reward, emitted
@@ -433,13 +432,12 @@ class ComboRewardTracker:
                     self.pending_final = True
             return reward, emitted
 
-        # Any other player-initiated idle command breaks the strict sequence.
+        # An action that appears later in the plan is still wrong now.
+        penalize()
         if self.index:
-            self.reset()
-            emitted["combo_resets"] += 1
-            self.events["combo_resets"] += 1
+            reset_attempt()
 
-        # A fresh attempt may begin on this very action.
+        # Permit a fresh combo attempt to start on this very action.
         if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
             self.index = 1
 

@@ -10,6 +10,10 @@ import torch
 from torch import nn
 from torch.distributions import Categorical
 
+from .rewards import MAGISTUS_FAIRY_TAILS_COMBO
+
+COMBO_PROGRESS_SIZE = len(MAGISTUS_FAIRY_TAILS_COMBO)
+
 
 @dataclass
 class PolicyObservation:
@@ -18,9 +22,15 @@ class PolicyObservation:
     history: np.ndarray
     actions: np.ndarray
     action_mask: np.ndarray
+    combo_progress: np.ndarray | None = None
 
     @classmethod
-    def from_raw(cls, observation: Mapping[str, np.ndarray], env_index: int = 0):
+    def from_raw(
+        cls,
+        observation: Mapping[str, np.ndarray],
+        env_index: int = 0,
+        combo_progress_index: int | None = None,
+    ):
         required = ("cards_", "global_", "h_actions_", "actions_")
         missing = [key for key in required if key not in observation]
         if missing:
@@ -56,12 +66,21 @@ class PolicyObservation:
         if not np.any(mask):
             raise RuntimeError("environment supplied no legal action candidates")
 
+        progress = np.zeros(COMBO_PROGRESS_SIZE, dtype=np.float32)
+        if combo_progress_index is not None:
+            if not 0 <= combo_progress_index < COMBO_PROGRESS_SIZE:
+                raise ValueError(
+                    f\"combo_progress_index must be in [0, {COMBO_PROGRESS_SIZE}), got {combo_progress_index}\"
+                )
+            progress[combo_progress_index] = 1.0
+
         return cls(
             cards=np.asarray(cards, dtype=np.uint8).copy(),
             global_state=np.asarray(global_state, dtype=np.uint8).copy(),
             history=np.asarray(history, dtype=np.uint8).copy(),
             actions=np.asarray(actions, dtype=np.uint8).copy(),
             action_mask=mask.astype(np.bool_, copy=True),
+            combo_progress=progress,
         )
 
     def as_tensors(self, device: torch.device):
@@ -71,6 +90,13 @@ class PolicyObservation:
             "history": torch.as_tensor(self.history, dtype=torch.float32, device=device).unsqueeze(0) / 255.0,
             "actions": torch.as_tensor(self.actions, dtype=torch.float32, device=device).unsqueeze(0) / 255.0,
             "action_mask": torch.as_tensor(self.action_mask, dtype=torch.bool, device=device).unsqueeze(0),
+            "combo_progress": torch.as_tensor(
+                self.combo_progress
+                if self.combo_progress is not None
+                else np.zeros(COMBO_PROGRESS_SIZE, dtype=np.float32),
+                dtype=torch.float32,
+                device=device,
+            ).unsqueeze(0),
         }
 
 
@@ -84,6 +110,7 @@ class ActionScoringPolicy(nn.Module):
         global_size: int = 23,
         history_shape: tuple[int, int] = (300, 14),
         action_shape: tuple[int, int] = (99, 12),
+        combo_progress_size: int = COMBO_PROGRESS_SIZE,
         state_hidden: int = 128,
         state_size: int = 256,
     ) -> None:
@@ -92,6 +119,7 @@ class ActionScoringPolicy(nn.Module):
         self.global_size = int(global_size)
         self.history_shape = tuple(history_shape)
         self.action_shape = tuple(action_shape)
+        self.combo_progress_size = int(combo_progress_size)
         self.state_hidden = int(state_hidden)
         self.state_size = int(state_size)
         # Encode rows independently, then flatten them before the state fusion
@@ -117,8 +145,12 @@ class ActionScoringPolicy(nn.Module):
             nn.Linear(global_size, 32),
             nn.Tanh(),
         )
+        self.combo_progress_encoder = nn.Sequential(
+            nn.Linear(self.combo_progress_size, 16),
+            nn.Tanh(),
+        )
         self.state_encoder = nn.Sequential(
-            nn.Linear(128 + 32 + 32, state_hidden),
+            nn.Linear(128 + 32 + 32 + 16, state_hidden),
             nn.Tanh(),
             nn.Linear(state_hidden, state_size),
             nn.Tanh(),
@@ -138,15 +170,26 @@ class ActionScoringPolicy(nn.Module):
             nn.Linear(64, 1),
         )
 
-    def forward(self, cards, global_state, history, actions, action_mask):
+    def forward(
+        self, cards, global_state, history, actions, action_mask,
+        combo_progress=None,
+    ):
         batch = cards.shape[0]
         card_rows = self.card_row_encoder(cards)
         card_features = self.card_slot_encoder(card_rows.reshape(batch, -1))
         history_rows = self.history_row_encoder(history)
         history_features = self.history_slot_encoder(history_rows.reshape(batch, -1))
         global_features = self.global_encoder(global_state.reshape(batch, -1))
+        if combo_progress is None:
+            combo_progress = torch.zeros(
+                (batch, self.combo_progress_size),
+                dtype=cards.dtype,
+                device=cards.device,
+            )
+        progress_features = self.combo_progress_encoder(combo_progress)
         state_features = torch.cat(
-            (card_features, history_features, global_features), dim=-1
+            (card_features, history_features, global_features, progress_features),
+            dim=-1,
         )
         state = self.state_encoder(state_features)
         action_features = self.action_encoder(actions)

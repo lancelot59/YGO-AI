@@ -13,6 +13,8 @@ import torch
 from torch.distributions import Categorical
 
 from .policy import ActionScoringPolicy, PolicyObservation
+from .rewards import ComboRewardTracker
+from ygoenv.decoding import decode_actions, decode_cards
 
 
 def _info_int(info, key):
@@ -123,6 +125,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         episode_done_mode="duel",
         oppo_info=False,
     )
+    combo_enabled = payload.get('config', {}).get('enable_combo_rewards', True)
     outcomes = Counter()
     decisions = []
     records = []
@@ -133,11 +136,17 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             if game_idx:
                 observation = env.reset(seed=seed)
             done = False
+            combo_tracker = ComboRewardTracker() if combo_enabled else None
             count = 0
             info = {}
             trace_steps = [] if trace_dir is not None else None
             while count < max_decisions:
-                state = PolicyObservation.from_raw(observation)
+                state = PolicyObservation.from_raw(
+                    observation,
+                    combo_progress_index=(
+                        combo_tracker.index if combo_tracker is not None else None
+                    ),
+                )
                 if trace_steps is not None:
                     before = _trace_snapshot(observation)
                     action, policy_trace = _trace_policy_decision(
@@ -145,9 +154,22 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                     )
                 else:
                     action = model.act(state, device, deterministic=deterministic)[0]
+                selected_actions = decode_actions(observation['actions_'])
+                selected_action = (
+                    selected_actions[action]
+                    if 0 <= action < len(selected_actions)
+                    else None
+                )
+                previous_cards = decode_cards(observation['cards_'])
                 observation, _, terminated, truncated, infos = env.step(
                     np.asarray([action], dtype=np.int32)
                 )
+                if combo_tracker is not None:
+                    combo_tracker.observe(
+                        selected_action,
+                        decode_cards(observation['cards_']),
+                        previous_cards,
+                    )
                 count += 1
                 info = infos[0] if infos else {}
                 is_terminated = bool(terminated[0])
@@ -155,6 +177,9 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                 if trace_steps is not None:
                     trace_steps.append({
                         "decision": count,
+                        "combo_progress_index": (
+                            combo_tracker.index if combo_tracker is not None else None
+                        ),
                         "before": before,
                         "policy": policy_trace,
                         "after": _trace_snapshot(observation),

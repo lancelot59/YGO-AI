@@ -33,11 +33,15 @@ def test_policy_observation_extracts_batched_and_unbatched():
     assert parsed.actions.shape == (7, 12)
     assert parsed.history[0, 1:3].tolist() == [0, 0]
     assert parsed.action_mask.tolist() == [True, False, False, False, False, False, False]
+    assert parsed.combo_progress.shape == (25,)
+    assert parsed.combo_progress.sum() == 0.0
 
     unbatched = {key: value[0] for key, value in batched.items()}
-    parsed_unbatched = PolicyObservation.from_raw(unbatched)
+    parsed_unbatched = PolicyObservation.from_raw(unbatched, combo_progress_index=2)
     assert parsed_unbatched.cards.shape == (4, 6)
     assert parsed_unbatched.global_state.shape == (3,)
+    assert parsed_unbatched.combo_progress[2] == 1.0
+    assert parsed_unbatched.combo_progress.sum() == 1.0
 
 
 def test_policy_only_samples_legal_actions():
@@ -67,7 +71,10 @@ def test_policy_forward_shapes_and_masking():
     actions = torch.zeros((2, 7, 12))
     mask = torch.tensor([[True, False, True, False, False, False, False],
                          [False, True, True, False, False, False, False]])
-    logits, values = model(cards, global_state, history, actions, mask)
+    logits, values = model(
+        cards, global_state, history, actions, mask,
+        torch.zeros((2, model.combo_progress_size)),
+    )
     assert logits.shape == (2, 7)
     assert values.shape == (2,)
     assert torch.isfinite(logits[mask]).all()
