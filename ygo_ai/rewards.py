@@ -325,12 +325,34 @@ class ComboRewardTracker:
         )
 
     @staticmethod
-    def _hand_counts(cards):
-        counts = Counter()
-        for card in cards or ():
-            if card.owner == "me" and card.location == "Hand" and card.card_id is not None:
-                counts[str(card.card_id)] += 1
-        return counts
+    def _deck_to_hand_counts(cards_before, cards_after):
+        """Count card IDs that left our Deck and entered our Hand this step."""
+        def counts(cards, location):
+            result = Counter()
+            for card in cards or ():
+                if (
+                    card.owner == "me"
+                    and card.location == location
+                    and card.card_id is not None
+                ):
+                    result[str(card.card_id)] += 1
+            return result
+
+        before_deck = counts(cards_before, "Deck")
+        after_deck = counts(cards_after, "Deck")
+        before_hand = counts(cards_before, "Hand")
+        after_hand = counts(cards_after, "Hand")
+        return {
+            card_id: min(
+                after_hand[card_id] - before_hand[card_id],
+                before_deck[card_id] - after_deck[card_id],
+            )
+            for card_id in set(after_hand) | set(before_hand)
+            if (
+                after_hand[card_id] > before_hand[card_id]
+                and before_deck[card_id] > after_deck[card_id]
+            )
+        }
 
     def observe(self, action, cards_after, cards_before=None):
         """Return (reward, event_counts) for this environment decision.
@@ -366,13 +388,10 @@ class ComboRewardTracker:
             expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
             if expected.act_name == "AddToHand":
                 if cards_before is not None:
-                    before_hand = self._hand_counts(cards_before)
-                    after_hand = self._hand_counts(cards_after)
-                    added_to_hand = {
-                        card_id: count - before_hand[card_id]
-                        for card_id, count in after_hand.items()
-                        if count > before_hand[card_id]
-                    }
+                    added_to_hand = self._deck_to_hand_counts(
+                        cards_before,
+                        cards_after,
+                    )
                     if added_to_hand.get(expected.card_id, 0) > 0:
                         reward += COMBO_STEP_REWARD
                         emitted["combo_steps_completed"] += 1
