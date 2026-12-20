@@ -103,7 +103,10 @@ def test_monster_set_reward_requires_mset_and_new_face_down_monster():
 
 def test_regulus_empire_opening_rewards_three_separate_milestones():
     tracker = ComboRewardTracker()
-    before = [card("96228804", location="Hand")]
+    before = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Deck"),
+    ]
 
     # 1. Activating Regulus is rewarded immediately.
     reward, events = tracker.observe(
@@ -114,7 +117,10 @@ def test_regulus_empire_opening_rewards_three_separate_milestones():
     assert tracker.index == 1
 
     # 2. Empire is rewarded only when it actually moves into our hand.
-    after_search = before + [card("34041788", location="Hand")]
+    after_search = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Hand"),
+    ]
     prompt = action("34041788", None, msg_name="SELECT_CARD")
     reward, events = tracker.observe(prompt, after_search, before)
     assert reward == pytest.approx(COMBO_STEP_REWARD)
@@ -136,11 +142,19 @@ def test_regulus_empire_opening_rewards_three_separate_milestones():
 
 def test_empire_rewards_verre_only_when_verre_enters_hand():
     tracker = ComboRewardTracker()
-    opening_hand = [card("96228804", location="Hand")]
+    opening_hand = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Deck"),
+        card("22623509", location="Deck"),
+    ]
 
     # Complete the Regulus -> Empire search -> Empire activation opening.
     tracker.observe(action("96228804", "Activate", effect_id=2), opening_hand, opening_hand)
-    with_empire = opening_hand + [card("34041788", location="Hand")]
+    with_empire = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Hand"),
+        card("22623509", location="Deck"),
+    ]
     tracker.observe(
         action("34041788", None, msg_name="SELECT_CARD"),
         with_empire,
@@ -155,7 +169,11 @@ def test_empire_rewards_verre_only_when_verre_enters_hand():
     assert tracker.index == 3
 
     # The milestone completes when the selected Verre target actually enters hand.
-    with_verre = with_empire + [card("22623509", location="Hand")]
+    with_verre = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Hand"),
+        card("22623509", location="Hand"),
+    ]
     reward, events = tracker.observe(
         action("22623509", None, msg_name="SELECT_CARD"),
         with_verre,
@@ -211,6 +229,7 @@ def test_regulus_reveal_from_hand_does_not_reset_pending_empire_search():
     opening_hand = [
         card("96228804", location="Hand"),
         card("42544773", location="Hand"),
+        card("34041788", location="Deck"),
     ]
     tracker.observe(
         action("96228804", "Activate", effect_id=2),
@@ -233,7 +252,10 @@ def test_regulus_reveal_from_hand_does_not_reset_pending_empire_search():
 @pytest.mark.parametrize("prompt_name", ["SELECT_EFFECTYN", "SELECT_PLACE"])
 def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_name):
     tracker = ComboRewardTracker()
-    opening_hand = [card("96228804", location="Hand")]
+    opening_hand = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Deck"),
+    ]
     tracker.observe(
         action("96228804", "Activate", effect_id=2),
         opening_hand,
@@ -242,7 +264,10 @@ def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_
 
     # The search resolves after a non-SELECT_CARD prompt. The transition,
     # rather than the prompt type, is what completes the milestone.
-    after_search = opening_hand + [card("34041788", location="Hand")]
+    after_search = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Hand"),
+    ]
     reward, events = tracker.observe(
         action("96228804", None, msg_name=prompt_name),
         after_search,
@@ -256,7 +281,11 @@ def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_
 
 def test_wrong_empire_search_result_is_penalized_when_wrong_card_enters_hand():
     tracker = ComboRewardTracker()
-    opening_hand = [card("96228804", location="Hand")]
+    opening_hand = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Deck"),
+        card("42544773", location="Deck"),
+    ]
     tracker.observe(
         action("96228804", "Activate", effect_id=2),
         opening_hand,
@@ -264,7 +293,11 @@ def test_wrong_empire_search_result_is_penalized_when_wrong_card_enters_hand():
     )
 
     # A different card actually moves into hand while Empire is expected.
-    after_wrong_search = opening_hand + [card("42544773", location="Hand")]
+    after_wrong_search = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Deck"),
+        card("42544773", location="Hand"),
+    ]
     reward, events = tracker.observe(
         action("42544773", None, msg_name="SELECT_PLACE"),
         after_wrong_search,
