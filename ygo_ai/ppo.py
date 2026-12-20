@@ -124,7 +124,7 @@ def _stack_observations(
             np.stack([
                 o.combo_progress
                 if o.combo_progress is not None
-                else np.zeros(len(MAGISTUS_FAIRY_TAILS_COMBO), dtype=np.float32)
+                else np.zeros(len(MAGISTUS_FAIRY_TAILS_COMBO) + 1, dtype=np.float32)
                 for o in observations
             ]),
             dtype=torch.float32,
