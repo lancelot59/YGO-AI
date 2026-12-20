@@ -12,7 +12,7 @@ from torch.distributions import Categorical
 
 from .rewards import MAGISTUS_FAIRY_TAILS_COMBO
 
-COMBO_PROGRESS_SIZE = len(MAGISTUS_FAIRY_TAILS_COMBO)
+COMBO_PROGRESS_SIZE = len(MAGISTUS_FAIRY_TAILS_COMBO) + 1  # final slot represents a pending final-resolution prompt
 
 
 @dataclass

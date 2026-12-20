@@ -33,7 +33,7 @@ def test_policy_observation_extracts_batched_and_unbatched():
     assert parsed.actions.shape == (7, 12)
     assert parsed.history[0, 1:3].tolist() == [0, 0]
     assert parsed.action_mask.tolist() == [True, False, False, False, False, False, False]
-    assert parsed.combo_progress.shape == (25,)
+    assert parsed.combo_progress.shape == (26,)
     assert parsed.combo_progress.sum() == 0.0
 
     unbatched = {key: value[0] for key, value in batched.items()}
