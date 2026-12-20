@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from ygo_ai.policy import ActionScoringPolicy, PolicyObservation
+from ygo_ai.policy import ActionScoringPolicy, PolicyObservation, COMBO_PROGRESS_SIZE
 from ygo_ai.ppo import compute_gae
 
 
@@ -33,7 +33,7 @@ def test_policy_observation_extracts_batched_and_unbatched():
     assert parsed.actions.shape == (7, 12)
     assert parsed.history[0, 1:3].tolist() == [0, 0]
     assert parsed.action_mask.tolist() == [True, False, False, False, False, False, False]
-    assert parsed.combo_progress.shape == (26,)
+    assert parsed.combo_progress.shape == (COMBO_PROGRESS_SIZE,)
     assert parsed.combo_progress.sum() == 0.0
 
     unbatched = {key: value[0] for key, value in batched.items()}
