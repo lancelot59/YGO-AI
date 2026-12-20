@@ -261,6 +261,7 @@ class PPOTrainer:
             "combo_steps_completed": 0,
             "combo_resets": 0,
             "combo_completions": 0,
+            "non_combo_actions_penalized": 0,
         }
 
         shaped_reward_total = 0.0
@@ -676,6 +677,7 @@ class PPOTrainer:
                         "combo_steps_completed",
                         "combo_resets",
                         "combo_completions",
+                        "non_combo_actions_penalized",
                     )
                 }
 

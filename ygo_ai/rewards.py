@@ -24,6 +24,7 @@ EQUAL_STAT_ATTACK_PENALTY = 0#-0.10
 MONSTER_SET_PENALTY = 0#-0.10
 BOSS_SPECIAL_SUMMON_REWARD = 0.0
 COMBO_STEP_REWARD = 0.20
+NON_COMBO_ACTION_PENALTY = -0.01
 
 BORRELOAD_SAVAGE_DRAGON = "27548199"
 ZOROA_VERETHRAGNA = "37260677"
@@ -330,7 +331,18 @@ class ComboRewardTracker:
             "combo_steps_completed": 0,
             "combo_resets": 0,
             "combo_completions": 0,
+            "non_combo_actions_penalized": 0,
         }
+
+        # Every player-facing idle command outside the configured combo receives
+        # a small penalty, even before a combo attempt has started.
+        if (
+            action is not None
+            and action.msg_name == "SELECT_IDLECMD"
+            and not any(self._matches(action, step) for step in MAGISTUS_FAIRY_TAILS_COMBO)
+        ):
+            reward += NON_COMBO_ACTION_PENALTY
+            emitted["non_combo_actions_penalized"] += 1
 
         # Some milestones are state transitions rather than player commands.
         # In particular, Regulus's trigger adds Empire during a selection prompt.
