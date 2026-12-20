@@ -87,9 +87,7 @@ assets/locale/zh/strings.conf: assets/locale/zh
 
 # ===== Cleanup =====
 clean:
-	rm -rf scripts/script
-	rm -rf $(SCRIPTS_DIR)
-	rm -rf assets/locale/en assets/locale/zh
+	rm -r runs/*
 
 
 PYTHON          ?= python3
@@ -272,4 +270,4 @@ format-script-all:
 	python3 scripts/format_trace.py runs/custom_hand/eval_traces
 
 zip:
-	zip data.zip runs/custom_hand/training_log.json combo.txt runs/custom_hand/eval_traces/game_30005.json
+	zip data.zip runs/custom_hand/training_log.json combo.txt runs/* runs/custom_hand/eval_traces/game_30005.json
