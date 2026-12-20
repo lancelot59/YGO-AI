@@ -206,22 +206,69 @@ def test_out_of_order_combo_action_is_penalized_even_if_it_appears_later():
     assert tracker.index == 0
 
 
-def test_wrong_empire_search_target_is_penalized_at_select_card_decision():
+def test_regulus_reveal_from_hand_does_not_reset_pending_empire_search():
     tracker = ComboRewardTracker()
-    opening_hand = [card("96228804", location="Hand")]
-    tracker.observe(action("96228804", "Activate", effect_id=2), opening_hand, opening_hand)
-    with_empire = opening_hand + [card("34041788", location="Hand")]
+    opening_hand = [
+        card("96228804", location="Hand"),
+        card("42544773", location="Hand"),
+    ]
     tracker.observe(
-        action("34041788", None, msg_name="SELECT_CARD"),
-        with_empire,
+        action("96228804", "Activate", effect_id=2),
+        opening_hand,
         opening_hand,
     )
-    tracker.observe(action("34041788", "Activate", effect_id=1), with_empire, with_empire)
 
+    # Regulus asks us to reveal a Spellcaster already in our hand.
     reward, events = tracker.observe(
-        action("96228804", None, msg_name="SELECT_CARD"),
-        with_empire,
-        with_empire,
+        action("42544773", None, msg_name="SELECT_CARD"),
+        opening_hand,
+        opening_hand,
+    )
+    assert reward == 0.0
+    assert events["non_combo_actions_penalized"] == 0
+    assert events["combo_resets"] == 0
+    assert tracker.index == 1
+
+
+@pytest.mark.parametrize("prompt_name", ["SELECT_EFFECTYN", "SELECT_PLACE"])
+def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_name):
+    tracker = ComboRewardTracker()
+    opening_hand = [card("96228804", location="Hand")]
+    tracker.observe(
+        action("96228804", "Activate", effect_id=2),
+        opening_hand,
+        opening_hand,
+    )
+
+    # The search resolves after a non-SELECT_CARD prompt. The transition,
+    # rather than the prompt type, is what completes the milestone.
+    after_search = opening_hand + [card("34041788", location="Hand")]
+    reward, events = tracker.observe(
+        action("96228804", None, msg_name=prompt_name),
+        after_search,
+        opening_hand,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
+    assert events["non_combo_actions_penalized"] == 0
+    assert tracker.index == 2
+
+
+def test_wrong_empire_search_result_is_penalized_when_wrong_card_enters_hand():
+    tracker = ComboRewardTracker()
+    opening_hand = [card("96228804", location="Hand")]
+    tracker.observe(
+        action("96228804", "Activate", effect_id=2),
+        opening_hand,
+        opening_hand,
+    )
+
+    # A different card actually moves into hand while Empire is expected.
+    after_wrong_search = opening_hand + [card("42544773", location="Hand")]
+    reward, events = tracker.observe(
+        action("42544773", None, msg_name="SELECT_PLACE"),
+        after_wrong_search,
+        opening_hand,
     )
     assert reward == pytest.approx(NON_COMBO_ACTION_PENALTY)
     assert events["non_combo_actions_penalized"] == 1
