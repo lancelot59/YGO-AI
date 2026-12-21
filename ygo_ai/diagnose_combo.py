@@ -53,14 +53,21 @@ def action_description(action, names: dict[str, str]) -> str:
 
 
 def has_target_actions(actions, target_step: int) -> bool:
-    """Wait for the actual open-board choice, not an intermediate resolver prompt."""
+    """Wait for the intended action and its known out-of-order competitor."""
     expected = FAIRY_TAIL_COMBO[target_step]
     expected_found = False
-    spenta_found = False
+    competitor_found = False
+
+    competitors = {
+        2: ("42544773", "Activate"),  # Spenta competing with Verre
+        3: ("20714553", "SpSummon"),  # Endymion competing with Artemis
+    }
+    competitor = competitors.get(target_step)
 
     for action in actions:
         if getattr(action, "msg_name", None) != "SELECT_IDLECMD":
             continue
+
         card_id = str(getattr(action, "card_id", None))
         act_name = getattr(action, "act_name", None)
         effect_id = getattr(action, "effect_id", None)
@@ -75,14 +82,12 @@ def has_target_actions(actions, target_step: int) -> bool:
         ):
             expected_found = True
 
-        # At step 2, compare Verre against the out-of-order Spenta activation.
-        if card_id == "42544773" and act_name == "Activate":
-            spenta_found = True
+        if competitor and card_id == competitor[0] and act_name == competitor[1]:
+            competitor_found = True
 
-    if target_step == 2:
-        return expected_found and spenta_found
+    if competitor:
+        return expected_found and competitor_found
     return expected_found
-
 
 def print_comparison(model, state, device, actions, card_names, target_step: int):
     tensors = state.as_tensors(device)
@@ -91,55 +96,65 @@ def print_comparison(model, state, device, actions, card_names, target_step: int
         actual_logits, actual_value = model(**tensors)
         actual_probs = torch.softmax(actual_logits[0], dim=-1).cpu().numpy()
 
-        baseline_tensors = {
-            key: value.clone()
-            for key, value in tensors.items()
-        }
-        baseline_tensors["combo_progress"].zero_()
-        baseline_tensors["combo_progress"][0, 0] = 1.0
+        forced_results = {}
+        for forced_step in (0, 4):
+            forced_tensors = {
+                key: value.clone()
+                for key, value in tensors.items()
+            }
+            forced_tensors["combo_progress"].zero_()
+            forced_tensors["combo_progress"][0, forced_step] = 1.0
+            forced_logits, forced_value = model(**forced_tensors)
+            forced_results[forced_step] = (
+                torch.softmax(forced_logits[0], dim=-1).cpu().numpy(),
+                float(forced_value.item()),
+            )
 
-        baseline_logits, baseline_value = model(**baseline_tensors)
-        baseline_probs = torch.softmax(baseline_logits[0], dim=-1).cpu().numpy()
-
-    print("\n" + "=" * 78)
+    print("\n" + "=" * 92)
     print("COMBO POLICY DIAGNOSTIC")
-    print("=" * 78)
+    print("=" * 92)
     print(f"Tracker next_step: {target_step}")
     print(
         "Actual progress active index:",
         np.flatnonzero(state.combo_progress).tolist(),
     )
-    print("Actual value estimate:   ", f"{float(actual_value.item()):.6f}")
-    print("Step-0 value estimate:   ", f"{float(baseline_value.item()):.6f}")
+    print("Actual value estimate:", f"{float(actual_value.item()):.6f}")
+    print("Step-0 value estimate:", f"{forced_results[0][1]:.6f}")
+    print("Step-4 value estimate:", f"{forced_results[4][1]:.6f}")
     print()
     print(
-        f"{'Slot':>4}  {'Actual':>10}  {'Step 0':>10}  {'Delta':>10}  Action"
+        f"{'Slot':>4}  {'Actual':>10}  {'Step 0':>10}  {'Step 4':>10}  "
+        f"{'Δ vs 0':>10}  {'Δ vs 4':>10}  Action"
     )
-    print("-" * 110)
+    print("-" * 125)
 
     rows = []
+    step0_probs = forced_results[0][0]
+    step4_probs = forced_results[4][0]
     for index, action in enumerate(actions):
         if index >= len(actual_probs):
             break
-        actual = float(actual_probs[index])
-        baseline = float(baseline_probs[index])
-        rows.append((actual, index, baseline, action))
+        rows.append((
+            float(actual_probs[index]),
+            index,
+            float(step0_probs[index]),
+            float(step4_probs[index]),
+            action,
+        ))
 
     rows.sort(reverse=True, key=lambda row: row[0])
-    for actual, index, baseline, action in rows:
-        delta = actual - baseline
+    for actual, index, step0, step4, action in rows:
         print(
-            f"{index + 1:>4}  {actual:>9.2%}  {baseline:>9.2%}  "
-            f"{delta:>+9.2%}  {action_description(action, card_names)}"
+            f"{index + 1:>4}  {actual:>9.2%}  {step0:>9.2%}  {step4:>9.2%}  "
+            f"{actual - step0:>+9.2%}  {actual - step4:>+9.2%}  "
+            f"{action_description(action, card_names)}"
         )
 
-    print("-" * 110)
-    print(
-        "Delta = actual probability minus probability with progress forced to step 0."
-    )
+    print("-" * 125)
+    print("Probabilities are compared on the exact same observation and legal actions.")
+    print("Only combo_progress is changed in the Step 0 and Step 4 comparisons.")
     print("No action was taken at this decision; the checkpoint was not changed.")
-    print("=" * 78 + "\n")
-
+    print("=" * 92 + "\n")
 
 def diagnose(
     checkpoint: Path,
@@ -244,8 +259,8 @@ def main() -> int:
     parser.add_argument(
         "--target-step",
         type=int,
-        default=2,
-        help="Tracker next_step to inspect (2 means Verre is expected).",
+        default=3,
+        help="Tracker next_step to inspect (3 means Artemis is expected).",
     )
     parser.add_argument("--max-decisions", type=int, default=2000)
     parser.add_argument("--names", type=Path, default=DEFAULT_CARD_NAMES)
