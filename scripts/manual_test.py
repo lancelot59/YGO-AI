@@ -77,7 +77,7 @@ def _action_label(index: int, action: Any) -> str:
     return (
         f"{index:>3}. {data.get('msg_name', '?'):<22} "
         f"{str(data.get('act_name', '?')):<12} "
-        f"card={str(data.get('card_id', '-')):<12} "
+        f"card={_card_name(data.get('card_id')):<42} "
         f"effect={str(data.get('effect_id', '-')):<4} "
         f"place={str(data.get('place', '-')):<4} "
         f"finish={data.get('finish', '-')}"
