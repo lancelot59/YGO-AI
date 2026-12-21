@@ -1,9 +1,10 @@
 import json
+from pathlib import Path
 
 import numpy as np
 
 from ygo_ai.behavior_cloning import DemonstrationRecorder
-from ygo_ai.combos import ComboSpec
+from ygo_ai.combos import ComboSpec, FAIRY_TAIL_SPEC
 from ygo_ai.combo_rewards import COMBO_REWARD, ComboTracker
 
 
@@ -82,3 +83,19 @@ def test_demonstration_recorder_rejects_illegal_label():
         assert "illegal action" in str(exc)
     else:
         raise AssertionError("expected an illegal demonstration label to fail")
+
+
+
+def test_fairy_tail_json_spec_matches_default_policy_milestones():
+    spec = ComboSpec.from_file(Path("combos/fairy_tail.json"))
+    assert spec.name == FAIRY_TAIL_SPEC.name
+    assert spec.progress_size == FAIRY_TAIL_SPEC.progress_size
+    json_milestones = [
+        (step["act"], str(step["card"]), step.get("effect_id"))
+        for step in spec.steps
+    ]
+    policy_milestones = [
+        (step["act"], str(step["card"]), step.get("effect_id"))
+        for step in FAIRY_TAIL_SPEC.steps
+    ]
+    assert json_milestones == policy_milestones
