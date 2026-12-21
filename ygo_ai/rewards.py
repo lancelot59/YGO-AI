@@ -389,9 +389,8 @@ class ComboRewardTracker:
                         cards_after,
                     )
                     if added_to_hand.get(expected.card_id, 0) > 0:
-                        reward += COMBO_STEP_REWARD
-                        emitted["combo_steps_completed"] += 1
-                        self.events["combo_steps_completed"] += 1
+                        # Searches advance the scripted state but are not
+                        # rewarded: they are resolution, not open-board choices.
                         self.index += 1
                         return reward, emitted
 
