@@ -427,12 +427,6 @@ class ComboRewardTracker:
 
         expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
         if self._matches(action, expected):
-            # This expected action was selected from the open-board menu.
-            # Intermediate prompts and state transitions never reach this branch.
-            reward += COMBO_STEP_REWARD
-            emitted["combo_steps_completed"] += 1
-            self.events["combo_steps_completed"] += 1
-
             if self.index > 0:
                 previous = MAGISTUS_FAIRY_TAILS_COMBO[self.index - 1]
                 if previous.required_field and not self._step_complete(previous, cards_after):
@@ -441,6 +435,11 @@ class ComboRewardTracker:
                         self.index = 1
                     return reward, emitted
 
+            # This expected action was selected from the open-board menu.
+            # Intermediate prompts and state transitions never reach this branch.
+            reward += COMBO_STEP_REWARD
+            emitted["combo_steps_completed"] += 1
+            self.events["combo_steps_completed"] += 1
             self.index += 1
             if self.index == len(MAGISTUS_FAIRY_TAILS_COMBO):
                 final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
