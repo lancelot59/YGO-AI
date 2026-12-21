@@ -80,59 +80,41 @@
     },
     {
       "step": 9,
-      "description": "Activate Tails of the Fairy Tails in the GY and Normal Summon Luna",
+      "description": "Activate Tails of the Fairy Tails to Fusion Summon Weaver using Wiccat and Snow",
       "act": "Activate",
       "card": "82119326",
-      "prefer": ["78021082","27632520", "55623480"]
+      "prefer": ["78021082"],
+      "prefer_unselect": ["27632520", "55623480"],
+      "activate": ["82119326"]
     },
     {
       "step": 10,
-      "description": "Activate the second Luna to add Fairy Tail - Snow",
-      "act": "Activate",
-      "card": "86937530",
-      "prefer": [
-        "55623480"
-      ],
-      "activate": [
-        "86937530"
-      ]
-    },
-    {
-      "step": 11,
-      "description": "Fusion Summon Weaver of Fairy Tails using Wiccat and Snow",
-      "act": "SpSummon",
-      "card": "78021082",
-      "prefer": [
-        "27632520",
-        "55623480"
-      ],
-      "prefer_unselect": [
-        "27632520",
-        "55623480"
-      ]
-    },
-    {
-      "step": 12,
       "description": "Activate Weaver to Special Summon Luna from the Deck",
       "act": "Activate",
       "card": "78021082",
-      "prefer": [
-        "86937530"
-      ],
-      "activate": [
-        "78021082"
-      ]
+      "prefer": ["86937530"],
+      "activate": ["78021082"]
     },
     {
-      "step": 13,
+      "step": 11,
       "description": "Xyz Summon Alchemic Magician using two Lunas and Matchgiru",
       "act": "SpSummon",
       "card": "65301952",
-      "prefer": [
-        "86937530",
-        "86937530",
-        "19144622"
-      ]
+      "prefer": ["86937530", "86937530", "19144622"]
+    },
+    {
+      "step": 12,
+      "description": "Enter the End Phase",
+      "phase_id": 512,
+      "card": null
+    },
+    {
+      "step": 13,
+      "description": "Activate Alchemic Magician to Set Super Polymerization",
+      "act": "Activate",
+      "card": "65301952",
+      "prefer": ["48130397"],
+      "activate": ["65301952"]
     },
     {
       "step": 14,
