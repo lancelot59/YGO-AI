@@ -16,6 +16,8 @@ Each step contains:
 - `option_index`: option to choose for `SELECT_OPTION` (defaults to 0).
 - `place_choices`: ordered `place` values for `SELECT_PLACE` prompts. Any
   additional placement prompts default to the first legal option.
+- `phase_id`: select a phase transition from `SELECT_IDLECMD` instead of an
+  ordinary card action; the End Phase value is `512` (`PHASE_END`).
 
 The collector uses the existing deterministic `BOARD_SETUP` execution mode
 and records **every decision**, including resolver prompts, with the exact
@@ -69,3 +71,20 @@ masks, selected action indices, combo progress, step indices, and seed IDs.
 The trainer uses seed-separated validation when multiple seeds are present and
 early-stops on validation loss. The resulting checkpoint can be loaded by PPO
 with `--resume-weights-only`, which deliberately starts a fresh PPO optimizer.
+
+## Second Fairy Tail route: Luna into Weaver
+
+The Luna -> Genia -> Wiccat -> Weaver route has its own specification,
+demonstration data, and checkpoint. It reuses the same deck and fixed opening
+hand as the original Fairy Tail route, but keeps all generated artifacts
+separate:
+
+```bash
+make combo-luna-weaver-pipeline
+make combo-luna-weaver-evaluate
+```
+
+The dedicated targets also support `combo-luna-weaver-demos`,
+`combo-luna-weaver-pretrain`, and `combo-luna-weaver-finetune`. The route
+specification includes the End Phase transition before Alchemic Magician's
+Super Polymerization Set effect.
