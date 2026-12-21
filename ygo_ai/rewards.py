@@ -427,14 +427,11 @@ class ComboRewardTracker:
 
         expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
         if self._matches(action, expected):
-            if self.index > 0:
-                previous = MAGISTUS_FAIRY_TAILS_COMBO[self.index - 1]
-                if previous.required_field and not self._step_complete(previous, cards_after):
-                    reset_attempt()
-                    if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
-                        self.index = 1
-                    return reward, emitted
-
+            # Do not re-check the previous step's required_field here.
+            # A successful next action may consume that monster as material,
+            # or an automatic trigger may already have moved it elsewhere.
+            # Combo order is enforced by self.index; post-action board presence
+            # is not a valid test of whether an earlier milestone happened.
             # This expected action was selected from the open-board menu.
             # Intermediate prompts and state transitions never reach this branch.
             reward += COMBO_STEP_REWARD
