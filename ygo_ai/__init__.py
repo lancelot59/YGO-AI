@@ -32,3 +32,16 @@ __all__ += [
     "PPOTrainer",
     "compute_gae",
 ]
+
+from .combos import ComboSpec, FAIRY_TAIL_SPEC
+from .combo_rewards import ComboTracker
+from .behavior_cloning import BehaviorCloningConfig, DemonstrationRecorder, train_behavior_cloning
+
+__all__ += [
+    "ComboSpec",
+    "FAIRY_TAIL_SPEC",
+    "ComboTracker",
+    "BehaviorCloningConfig",
+    "DemonstrationRecorder",
+    "train_behavior_cloning",
+]
