@@ -12,6 +12,8 @@ those prompts: each selection is a separate manual decision and reward step.
 from __future__ import annotations
 
 import argparse
+import json
+from pathlib import Path
 from dataclasses import asdict, is_dataclass
 from typing import Any
 
@@ -22,6 +24,18 @@ from ygoenv.decoding import decode_all_batch
 
 from ygo_ai.combo_rewards import FairyTailComboTracker
 from ygo_ai.rewards import transition_reward
+
+
+CARD_NAMES_PATH = Path(__file__).with_name("script_name_helper.json")
+with CARD_NAMES_PATH.open(encoding="utf-8") as _names_file:
+    CARD_NAMES = json.load(_names_file)
+
+
+def _card_name(card_id: Any) -> str:
+    if card_id is None:
+        return "-"
+    card_id = str(card_id)
+    return CARD_NAMES.get(card_id, f"Unknown card ({card_id})")
 
 
 DEFAULT_OPENING_HAND = [
@@ -48,14 +62,14 @@ def _decoded(env):
 
 def _card_label(card: Any) -> str:
     data = _plain(card)
-    card_id = data.get("card_id", "?")
-    name = data.get("name") or data.get("card_name") or ""
+    card_id = data.get("card_id")
+    name = data.get("name") or data.get("card_name") or _card_name(card_id)
     owner = data.get("owner", "?")
     location = data.get("location", data.get("loc", "?"))
     position = data.get("position", "")
     prefix = f"{name} " if name else ""
     suffix = f" [{position}]" if position not in ("", None, 0) else ""
-    return f"{prefix}({card_id}) owner={owner} location={location}{suffix}"
+    return f"{prefix}owner={owner} location={location}{suffix}"
 
 
 def _action_label(index: int, action: Any) -> str:
