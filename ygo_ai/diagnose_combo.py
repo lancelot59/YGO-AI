@@ -199,7 +199,12 @@ def diagnose(
         opening_hand=opening_hand,
     )
 
+    print(f"Checkpoint deck metadata: {payload.get('deck')!r}")
+    print(f"Checkpoint opponent metadata: {payload.get('opponent_deck')!r}")
+    print(f"Checkpoint AI player metadata: {payload.get('ai_player')!r}")
+    print(f"Replay settings: deck={deck!r}, opponent={opponent_deck!r}, ai_player={ai_player}")
     print(f"Opening hand from checkpoint: {opening_hand or 'none (random)'}")
+    print(f"Replay mode: force combo steps 0-{target_step - 1}, then inspect the policy.")
 
     tracker = FairyTailComboTracker()
     observation = env.obs
@@ -226,22 +231,66 @@ def diagnose(
                     )
                     return 0
 
-            # Match ygo_ai.evaluate's deterministic action selection exactly.
-            with torch.no_grad():
-                tensors = state.as_tensors(device)
-                logits, _ = model(**tensors)
-                action_index = int(logits.argmax(dim=-1).item())
-
             decoded_actions = decode_actions(state.actions)
-            observation, _, terminated, truncated, _ = env.step(
+
+            # Teacher-force the combo prefix before the target decision. A
+            # greedy replay can choose a bad action before the target and end
+            # the duel, which tells us nothing about the target-step policy.
+            forced_step = None
+            forced_index = None
+            if not tracker.armed:
+                first = FAIRY_TAIL_COMBO[0]
+                for index, candidate in enumerate(decoded_actions):
+                    if (
+                        getattr(candidate, "msg_name", None) == "SELECT_IDLECMD"
+                        and getattr(candidate, "act_name", None) == first["act"]
+                        and str(getattr(candidate, "card_id", None)) == first["card"]
+                        and int(getattr(candidate, "effect_id", -1)) == first.get("effect_id", -1)
+                    ):
+                        forced_step, forced_index = 0, index
+                        break
+            elif tracker.next_step < target_step:
+                expected = FAIRY_TAIL_COMBO[tracker.next_step]
+                for index, candidate in enumerate(decoded_actions):
+                    if (
+                        getattr(candidate, "msg_name", None) == "SELECT_IDLECMD"
+                        and getattr(candidate, "act_name", None) == expected["act"]
+                        and str(getattr(candidate, "card_id", None)) == expected["card"]
+                        and (
+                            "effect_id" not in expected
+                            or int(getattr(candidate, "effect_id", -1)) == expected["effect_id"]
+                        )
+                    ):
+                        forced_step, forced_index = tracker.next_step, index
+                        break
+
+            if forced_index is not None:
+                action_index = forced_index
+            else:
+                with torch.no_grad():
+                    tensors = state.as_tensors(device)
+                    logits, _ = model(**tensors)
+                    action_index = int(logits.argmax(dim=-1).item())
+
+            observation, _, terminated, truncated, infos = env.step(
                 np.asarray([action_index], dtype=np.int32)
             )
             tracker.score(decoded_actions, action_index)
 
             if bool(terminated[0]) or bool(truncated[0]):
+                terminal_info = infos[0] if infos else {}
                 print(
-                    f"The duel ended before the tracker reached step {target_step} "
+                    f"The duel ended before the diagnostic target was reached "
                     f"(after decision {decision})."
+                )
+                print(
+                    f"Tracker state: armed={tracker.armed}, next_step={tracker.next_step}, "
+                    f"steps_completed={tracker.steps_completed}, "
+                    f"broken_attempts={tracker.broken_attempts}."
+                )
+                print(
+                    f"Winner={getattr(terminal_info, 'winner', None) if not isinstance(terminal_info, dict) else terminal_info.get('winner')}, "
+                    f"win_reason={getattr(terminal_info, 'win_reason', None) if not isinstance(terminal_info, dict) else terminal_info.get('win_reason')}."
                 )
                 return 2
 
