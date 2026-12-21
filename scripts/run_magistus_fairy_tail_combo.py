@@ -460,15 +460,6 @@ def main():
     if args.num_seeds <= 0:
         parser.error("--num-seeds must be positive")
 
-    if len(COMBO) != len(FAIRY_TAIL_SPEC.steps):
-        raise RuntimeError("Scripted combo plan and FAIRY_TAIL_SPEC have different lengths")
-    for index, (plan_step, policy_step) in enumerate(zip(COMBO, FAIRY_TAIL_SPEC.steps)):
-        for key in ("act", "card", "effect_id"):
-            if plan_step.get(key) != policy_step.get(key):
-                raise RuntimeError(
-                    f"Scripted combo and policy spec disagree at step {index}, field {key!r}"
-                )
-
     global COMBO
     combo_spec = ComboSpec.from_file(args.combo_spec)
     COMBO = [dict(step) for step in combo_spec.steps]
@@ -544,7 +535,7 @@ def main():
 
         except Exception as exc:
             failure_result = {
-                "combo": "fairy_tail",
+                "combo": combo_spec.name,
                 "deck": args.deck,
                 "seed": seed,
                 "opening_hand": args.opening_hand,
