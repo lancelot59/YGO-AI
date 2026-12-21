@@ -98,10 +98,10 @@ def test_tails_has_two_distinct_idle_milestones_and_final_set():
         if step["act"] == "Activate" and step["card"] == "82119326"
     ]
     assert len(tails_indices) == 2
-    assert FAIRY_TAIL_COMBO[-2:] == [
+    assert FAIRY_TAIL_COMBO[-2:] == (
         {"act": "Activate", "card": "82119326"},
         {"act": "SpSummon", "card": "65301952"},
-    ]
+    )
 
 
 def test_progress_vector_identifies_next_step_and_completion():
