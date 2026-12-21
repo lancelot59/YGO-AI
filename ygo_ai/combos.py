@@ -36,7 +36,7 @@ FAIRY_TAIL_STEPS = (
 
 @dataclass(frozen=True)
 class ComboSpec:
-    """An ordered sequence of open-board actions; resolver prompts are not steps."""
+    """An ordered sequence of card actions and optional phase transitions."""
 
     name: str
     steps: tuple[Mapping[str, Any], ...]
@@ -47,8 +47,10 @@ class ComboSpec:
         if not self.steps:
             raise ValueError("a combo must contain at least one step")
         for index, step in enumerate(self.steps):
-            if not step.get("act") or "card" not in step:
-                raise ValueError(f"combo step {index} needs 'act' and 'card'")
+            if "card" not in step:
+                raise ValueError(f"combo step {index} needs a 'card' key")
+            if "phase_id" not in step and not step.get("act"):
+                raise ValueError(f"combo step {index} needs 'act' or 'phase_id'")
 
     @property
     def progress_size(self) -> int:

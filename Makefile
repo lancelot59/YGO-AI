@@ -376,3 +376,42 @@ combo-finetune:
 			--resume "$(COMBO_BC_CHECKPOINT)" \
 			--resume-weights-only; \
 	fi
+
+# Separate artifacts and convenience targets for the Luna -> Weaver route.
+LUNA_WEAVER_DIR          ?= runs/fairy_tail_luna_weaver
+LUNA_WEAVER_SPEC         ?= combos/fairy_tail_luna_weaver.json
+LUNA_WEAVER_DATASET      ?= $(LUNA_WEAVER_DIR)/demonstrations.npz
+LUNA_WEAVER_RUN_LOG      ?= $(LUNA_WEAVER_DIR)/collector/attempt.json
+LUNA_WEAVER_CHECKPOINT   ?= $(LUNA_WEAVER_DIR)/behavior_cloning.pt
+LUNA_WEAVER_EVAL_OUTPUT ?= $(LUNA_WEAVER_DIR)/evaluation_bc.json
+LUNA_WEAVER_PPO_DIR      ?= $(LUNA_WEAVER_DIR)/ppo
+
+.PHONY: combo-luna-weaver-demos combo-luna-weaver-pretrain combo-luna-weaver-pipeline combo-luna-weaver-evaluate combo-luna-weaver-finetune
+
+combo-luna-weaver-demos:
+	$(MAKE) combo-demos \
+		COMBO_SPEC="$(LUNA_WEAVER_SPEC)" \
+		COMBO_STOP_AFTER=15 \
+		COMBO_DATASET="$(LUNA_WEAVER_DATASET)" \
+		COMBO_RUN_LOG="$(LUNA_WEAVER_RUN_LOG)"
+
+combo-luna-weaver-pretrain:
+	$(MAKE) combo-pretrain \
+		COMBO_DATASET="$(LUNA_WEAVER_DATASET)" \
+		COMBO_BC_CHECKPOINT="$(LUNA_WEAVER_CHECKPOINT)"
+
+combo-luna-weaver-pipeline:
+	$(MAKE) combo-luna-weaver-demos
+	$(MAKE) combo-luna-weaver-pretrain
+
+combo-luna-weaver-evaluate:
+	$(MAKE) combo-evaluate \
+		COMBO_EVAL_CHECKPOINT="$(LUNA_WEAVER_CHECKPOINT)" \
+		COMBO_EVAL_OUTPUT="$(LUNA_WEAVER_EVAL_OUTPUT)"
+
+combo-luna-weaver-finetune:
+	$(MAKE) combo-finetune \
+		COMBO_SPEC="$(LUNA_WEAVER_SPEC)" \
+		COMBO_DATASET="$(LUNA_WEAVER_DATASET)" \
+		COMBO_BC_CHECKPOINT="$(LUNA_WEAVER_CHECKPOINT)" \
+		COMBO_PPO_DIR="$(LUNA_WEAVER_PPO_DIR)"

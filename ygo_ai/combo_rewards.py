@@ -14,6 +14,8 @@ WRONG_ACTION_PENALTY = -0.1
 def action_matches(action: Any, expected: dict[str, Any]) -> bool:
     if getattr(action, "msg_name", None) != "SELECT_IDLECMD":
         return False
+    if "phase_id" in expected:
+        return int(getattr(action, "phase_id", -1)) == int(expected["phase_id"])
     if getattr(action, "act_name", None) != expected["act"]:
         return False
     if str(getattr(action, "card_id", None)) != str(expected["card"]):

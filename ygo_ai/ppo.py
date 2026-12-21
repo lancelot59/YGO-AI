@@ -229,7 +229,12 @@ class PPOTrainer:
             checkpoint_spec = ComboSpec.from_dict(checkpoint_spec_data)
             def milestones(spec):
                 return tuple(
-                    (step.get("act"), str(step.get("card")), step.get("effect_id"))
+                    (
+                        step.get("act"),
+                        str(step.get("card")),
+                        step.get("effect_id"),
+                        step.get("phase_id"),
+                    )
                     for step in spec.steps
                 )
             if milestones(checkpoint_spec) != milestones(self.combo_spec):

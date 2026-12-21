@@ -9,11 +9,12 @@ from ygo_ai.combo_rewards import COMBO_REWARD, ComboTracker
 
 
 class Action:
-    def __init__(self, act, card, msg="SELECT_IDLECMD", effect=0):
+    def __init__(self, act, card, msg="SELECT_IDLECMD", effect=0, phase=0):
         self.act_name = act
         self.card_id = card
         self.msg_name = msg
         self.effect_id = effect
+        self.phase_id = phase
 
 
 def test_combo_spec_controls_progress_vector_size_and_position():
@@ -99,3 +100,30 @@ def test_fairy_tail_json_spec_matches_default_policy_milestones():
         for step in FAIRY_TAIL_SPEC.steps
     ]
     assert json_milestones == policy_milestones
+
+
+
+def test_combo_tracker_supports_phase_transition_steps():
+    spec = ComboSpec(
+        name="phase_test_combo",
+        steps=(
+            {"act": "SpSummon", "card": "100"},
+            {"phase_id": 512, "card": None},
+            {"act": "Activate", "card": "200"},
+        ),
+    )
+    tracker = ComboTracker(spec)
+
+    assert tracker.score([Action("SpSummon", "100")], 0) == COMBO_REWARD
+    assert tracker.score([Action("Phase", None, phase=512)], 0) == COMBO_REWARD
+    assert tracker.score([Action("Activate", "200")], 0) == COMBO_REWARD
+    assert tracker.completed
+
+
+
+def test_luna_weaver_combo_spec_includes_end_phase():
+    spec = ComboSpec.from_file(Path("combos/fairy_tail_luna_weaver.json"))
+    assert spec.name == "fairy_tail_luna_weaver"
+    assert len(spec.steps) == 15
+    assert spec.steps[13]["phase_id"] == 512
+    assert spec.steps[14]["card"] == "65301952"

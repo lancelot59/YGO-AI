@@ -1,0 +1,164 @@
+{
+  "name": "fairy_tail_luna_weaver",
+  "steps": [
+    {
+      "step": 1,
+      "description": "Normal Summon Fairy Tail - Luna",
+      "act": "Summon",
+      "card": "86937530"
+    },
+    {
+      "step": 2,
+      "description": "Activate Luna to add Genia of the Ring",
+      "act": "Activate",
+      "card": "86937530",
+      "prefer": [
+        "40041559"
+      ],
+      "activate": [
+        "86937530"
+      ]
+    },
+    {
+      "step": 3,
+      "description": "Activate Genia of the Ring",
+      "act": "Activate",
+      "card": "40041559",
+      "activate": [
+        "40041559"
+      ]
+    },
+    {
+      "step": 4,
+      "description": "Xyz Summon Fairy Tail - Wiccat using Luna and Genia",
+      "act": "SpSummon",
+      "card": "27632520",
+      "prefer": [
+        "86937530",
+        "40041559"
+      ]
+    },
+    {
+      "step": 5,
+      "description": "Activate Wiccat to send Matchgiru and Tails",
+      "act": "Activate",
+      "card": "27632520",
+      "prefer": [
+        "19144622",
+        "82119326"
+      ],
+      "activate": [
+        "27632520"
+      ]
+    },
+    {
+      "step": 6,
+      "description": "Activate Matchgiru to add Fairy Tail Ball",
+      "act": "Activate",
+      "card": "19144622",
+      "prefer": [
+        "56725612"
+      ],
+      "activate": [
+        "19144622"
+      ]
+    },
+    {
+      "step": 7,
+      "description": "Activate Fairy Tail Ball to search Luna",
+      "act": "Activate",
+      "card": "56725612",
+      "prefer": [
+        "86937530"
+      ],
+      "activate": [
+        "56725612"
+      ]
+    },
+    {
+      "step": 8,
+      "description": "Activate Tails of the Fairy Tails and equip it to Matchgiru",
+      "act": "Activate",
+      "card": "82119326",
+      "prefer": [
+        "19144622"
+      ],
+      "activate": [
+        "82119326"
+      ]
+    },
+    {
+      "step": 9,
+      "description": "Normal Summon the second Luna",
+      "act": "Summon",
+      "card": "86937530"
+    },
+    {
+      "step": 10,
+      "description": "Activate the second Luna to add Fairy Tail - Snow",
+      "act": "Activate",
+      "card": "86937530",
+      "prefer": [
+        "55623480"
+      ],
+      "activate": [
+        "86937530"
+      ]
+    },
+    {
+      "step": 11,
+      "description": "Fusion Summon Weaver of Fairy Tails using Wiccat and Snow",
+      "act": "SpSummon",
+      "card": "78021082",
+      "prefer": [
+        "27632520",
+        "55623480"
+      ],
+      "prefer_unselect": [
+        "27632520",
+        "55623480"
+      ]
+    },
+    {
+      "step": 12,
+      "description": "Activate Weaver to Special Summon Luna from the Deck",
+      "act": "Activate",
+      "card": "78021082",
+      "prefer": [
+        "86937530"
+      ],
+      "activate": [
+        "78021082"
+      ]
+    },
+    {
+      "step": 13,
+      "description": "Xyz Summon Alchemic Magician using two Lunas and Matchgiru",
+      "act": "SpSummon",
+      "card": "65301952",
+      "prefer": [
+        "86937530",
+        "86937530",
+        "19144622"
+      ]
+    },
+    {
+      "step": 14,
+      "description": "Enter the End Phase",
+      "phase_id": 512,
+      "card": null
+    },
+    {
+      "step": 15,
+      "description": "Activate Alchemic Magician to Set Super Polymerization",
+      "act": "Activate",
+      "card": "65301952",
+      "prefer": [
+        "48130397"
+      ],
+      "activate": [
+        "65301952"
+      ]
+    }
+  ]
+}
