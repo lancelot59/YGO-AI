@@ -99,11 +99,16 @@ def _trace_policy_decision(model, state, device, deterministic):
 
 def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
              device="cpu", deterministic=False, ai_player=0, max_decisions=2000,
-             trace_dir=None):
+             trace_dir=None, opening_hand=None):
     from ygoenv import GameMode, OpponentMode, YGOEnv
 
     if games <= 0:
         raise ValueError("games must be positive")
+    if opening_hand and ai_player != 0:
+        raise ValueError(
+            "custom opening hands currently apply to player 0; use --ai-player 0"
+        )
+    opening_hand = list(opening_hand) if opening_hand else None
     device = torch.device(device)
     payload = torch.load(checkpoint, map_location=device, weights_only=False)
     model = ActionScoringPolicy(**payload.get("model_shapes", {})).to(device)
@@ -123,6 +128,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         reward_mode="duel",
         episode_done_mode="duel",
         oppo_info=False,
+        opening_hand=opening_hand,
     )
     outcomes = Counter()
     decisions = []
@@ -205,6 +211,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                     "seed": seed,
                     "ai_player": ai_player,
                     "deterministic": deterministic,
+                    "opening_hand": opening_hand,
                     "outcome": outcome,
                     "winner_player": winner,
                     "win_reason": _info_int(info, "win_reason") if done else None,
@@ -222,6 +229,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         "checkpoint": str(checkpoint),
         "deck": deck,
         "opponent_deck": opponent_deck,
+        "opening_hand": opening_hand,
         "games_requested": games,
         "games_completed": games - outcomes["incomplete"],
         "wins": outcomes["win"],
@@ -247,6 +255,11 @@ def main():
     parser.add_argument("--deterministic", action="store_true")
     parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
     parser.add_argument("--max-decisions", type=int, default=2000)
+    parser.add_argument(
+        "--opening-hand",
+        default=None,
+        help="comma-separated card IDs or exact card names for player 0's opening hand",
+    )
     parser.add_argument("--output")
     parser.add_argument(
         "--trace-dir",
@@ -263,6 +276,11 @@ def main():
         games=args.games, seed_start=args.seed_start, device=args.device,
         deterministic=args.deterministic, ai_player=args.ai_player,
         max_decisions=args.max_decisions, trace_dir=args.trace_dir,
+        opening_hand=(
+            [card.strip() for card in args.opening_hand.split(",") if card.strip()]
+            if args.opening_hand is not None and args.opening_hand.strip()
+            else None
+        ),
     )
     summary = dict(result)
     summary.pop("games")
