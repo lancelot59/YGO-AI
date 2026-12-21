@@ -55,9 +55,9 @@ class FairyTailComboTracker:
     """Reward the exact next combo action and penalize every other idle action.
 
     Penalties are dormant until Regulus becomes a legal idle action. Once it
-    appears, the tracker stays armed until the combo is started. After the
-    first correct action, every incorrect idle action is penalized without
-    resetting or advancing combo progress.
+    appears. Once started, incorrect actions are penalized while the expected
+    action remains legal. If it disappears at a later open-board decision,
+    the attempt is abandoned and the tracker waits for a new Regulus opening.
     """
 
     next_step: int = 0
