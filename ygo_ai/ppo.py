@@ -257,6 +257,48 @@ class PPOTrainer:
                 observation, combo_progress=combo_tracker.progress_vector()
             )
 
+            # Diagnostic: inspect the policy at the decision where Verre is
+            # expected, and compare it with the same board at combo step 0.
+            if combo_tracker.armed and combo_tracker.next_step == 2:
+                decoded_actions = decode_actions(state.actions)
+
+                with torch.no_grad():
+                    tensors = state.as_tensors(self.device)
+                    logits, _ = self.model(**tensors)
+                    probabilities = torch.softmax(
+                        logits[0], dim=-1
+                    ).cpu().numpy()
+
+                    alternate = {
+                        key: value.clone()
+                        for key, value in tensors.items()
+                    }
+                    alternate["combo_progress"].zero_()
+                    alternate["combo_progress"][0, 0] = 1.0
+
+                    alternate_logits, _ = self.model(**alternate)
+                    alternate_probabilities = torch.softmax(
+                        alternate_logits[0], dim=-1
+                    ).cpu().numpy()
+
+                print("\\n=== VERRE DECISION DEBUG ===")
+                print("Tracker next step:", combo_tracker.next_step)
+                print(
+                    "Progress vector active index:",
+                    np.flatnonzero(state.combo_progress).tolist(),
+                )
+                print("Legal actions:")
+                for i, candidate in enumerate(decoded_actions):
+                    print(
+                        f"  {i + 1:2}: "
+                        f"{candidate.act_name:10} "
+                        f"card={candidate.card_id} "
+                        f"effect={candidate.effect_id} "
+                        f"prob={probabilities[i]:.4f} "
+                        f"prob_at_step_0={alternate_probabilities[i]:.4f}"
+                    )
+                print("=== END DEBUG ===\\n")
+
             action, log_prob, value = self.model.act(
                 state,
                 self.device,
