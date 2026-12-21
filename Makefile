@@ -301,7 +301,7 @@ COMBO_DEVICE           ?= cpu
 # Stage 1: execute the combo with a scripted resolver and record the policy's
 # exact observation/action labels at every decision, including resolver prompts.
 combo-demos:
-	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/run_magistus_fairy_tail_combo.py \
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/collect_combo_demonstrations.py \
 		--deck "$(COMBO_DECK)" \
 		--combo-spec "$(COMBO_SPEC)" \
 		--opening-hand $(COMBO_OPENING_HAND) \
