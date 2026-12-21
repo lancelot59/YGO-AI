@@ -240,7 +240,11 @@ format-script:
 format-script-all:
 	python3 scripts/format_trace.py runs/custom_hand/eval_traces
 
-zip:
-	zip data.zip runs/custom_hand/training_log.json combo.txt runs/* runs/custom_hand/eval_traces/* runs/custom_hand/eval_traces/game_30005.json
+.PHONY: eval-traces clean-eval-traces eval-full eval-random format-script format-script-all zip run
 
-run: training eval-traces format-script zip
+zip:
+	zip -r data.zip runs/custom_hand/training_log.json combo.txt runs/custom_hand/eval_traces
+
+# Keep the workflow sequential even when make is invoked with -j.
+run:
+	$(MAKE) training && $(MAKE) eval-traces && $(MAKE) format-script && $(MAKE) zip
