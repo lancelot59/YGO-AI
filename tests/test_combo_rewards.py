@@ -92,7 +92,7 @@ def test_tracker_rearms_on_new_regulus_opportunity():
     assert tracker.next_step == 1
 
 
-def test_tails_has_two_distinct_idle_milestones_and_final_set():
+def test_tails_has_two_distinct_idle_milestones_before_alchemic_magician():
     tails_indices = [
         i for i, step in enumerate(FAIRY_TAIL_COMBO)
         if step["act"] == "Activate" and step["card"] == "82119326"
