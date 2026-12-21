@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .combo_rewards import FairyTailComboTracker
+from .combo_rewards import FAIRY_TAIL_COMBO, FairyTailComboTracker
 from .policy import ActionScoringPolicy, PolicyObservation
 
 
@@ -50,6 +50,38 @@ def action_description(action, names: dict[str, str]) -> str:
     if effect_id not in (None, -1):
         description += f" [effect={effect_id}]"
     return description
+
+
+def has_target_actions(actions, target_step: int) -> bool:
+    """Wait for the actual open-board choice, not an intermediate resolver prompt."""
+    expected = FAIRY_TAIL_COMBO[target_step]
+    expected_found = False
+    spenta_found = False
+
+    for action in actions:
+        if getattr(action, "msg_name", None) != "SELECT_IDLECMD":
+            continue
+        card_id = str(getattr(action, "card_id", None))
+        act_name = getattr(action, "act_name", None)
+        effect_id = getattr(action, "effect_id", None)
+
+        if (
+            card_id == str(expected["card"])
+            and act_name == expected["act"]
+            and (
+                "effect_id" not in expected
+                or int(effect_id if effect_id is not None else -1) == expected["effect_id"]
+            )
+        ):
+            expected_found = True
+
+        # At step 2, compare Verre against the out-of-order Spenta activation.
+        if card_id == "42544773" and act_name == "Activate":
+            spenta_found = True
+
+    if target_step == 2:
+        return expected_found and spenta_found
+    return expected_found
 
 
 def print_comparison(model, state, device, actions, card_names, target_step: int):
@@ -158,17 +190,18 @@ def diagnose(
 
             if tracker.armed and tracker.next_step == target_step:
                 actions = decode_actions(state.actions)
-                print(f"Replayed seed {seed}; reached decision {decision}.")
-                print(f"Deck: {deck} | Opponent: {opponent_deck} | AI player: {ai_player}")
-                print_comparison(
-                    model,
-                    state,
-                    device,
-                    actions,
-                    card_names,
-                    target_step,
-                )
-                return 0
+                if has_target_actions(actions, target_step):
+                    print(f"Replayed seed {seed}; reached decision {decision}.")
+                    print(f"Deck: {deck} | Opponent: {opponent_deck} | AI player: {ai_player}")
+                    print_comparison(
+                        model,
+                        state,
+                        device,
+                        actions,
+                        card_names,
+                        target_step,
+                    )
+                    return 0
 
             # Match ygo_ai.evaluate's deterministic action selection exactly.
             with torch.no_grad():
