@@ -241,6 +241,13 @@ COMBO = [
         "activate": [LUNA],
     },
     {
+        "step": 34,
+        "description": "Activate Tails to Fusion Summon Teller of the Fairy Tails",
+        "act": "Activate",
+        "card": TAILS,
+        "prefer": [WICCAT, SNOW],
+    },
+    {
         "step": 35,
         "description": "Xyz Summon Alchemic Magician",
         "act": "SpSummon",
