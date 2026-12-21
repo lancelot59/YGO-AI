@@ -100,13 +100,13 @@ CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
-TRAIN_GAMES      ?= 5000
+TRAIN_GAMES      ?= 10000
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 # "Magistus Fairy Tail"
-DECK             ?= "magistus fairy tail"
+DECK             ?= "step 1"
 
 # Evaluation
 EVAL_GAMES       ?= 200
@@ -214,14 +214,16 @@ eval-random:
 
 # ===== Individual evaluation traces =====
 EVAL_TRACE_GAMES ?= 1
-EVAL_TRACE_SEED ?= 30006
+EVAL_TRACE_SEED ?= 30000
 EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
 
 # ===== Individual evaluation games with traces =====
 eval-traces:
-	@mkdir -p "$(EVAL_TRACE_DIR)"
-	@echo "Running $(EVAL_TRACE_GAMES) individual evaluation games..."
-	@for i in $$(seq 1 $(EVAL_TRACE_GAMES)); do \
+	@set -e; \
+	mkdir -p "$(EVAL_TRACE_DIR)"; \
+	opening_hand=$$(echo "$(CUSTOM_OPENING_HAND)" | tr ' ' ','); \
+	echo "Running $(EVAL_TRACE_GAMES) individual evaluation games..."; \
+	for i in $$(seq 1 $(EVAL_TRACE_GAMES)); do \
 		seed=$$(($(EVAL_TRACE_SEED) + i - 1)); \
 		game=$$(printf "%03d" $$i); \
 		echo ""; \
@@ -232,11 +234,12 @@ eval-traces:
 			--opponent-deck $(OPPONENT) \
 			--games 1 \
 			--seed-start $$seed \
+			--opening-hand "$$opening_hand" \
 			--deterministic \
 			--trace-dir "$(EVAL_TRACE_DIR)"; \
-	done
-	@echo ""
-	@echo "Evaluation traces saved in $(EVAL_TRACE_DIR)"
+	done; \
+	echo ""; \
+	echo "Evaluation traces saved in $(EVAL_TRACE_DIR)"
 
 
 clean-eval-traces:
@@ -263,13 +266,14 @@ eval-full:
 		--deterministic \
 		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
-EVAL_TRACE_INPUT ?= 30006
 format-script:
-	python3 scripts/format_trace.py runs/custom_hand/eval_traces/game_$(EVAL_TRACE_INPUT).json
+	python3 scripts/format_trace.py runs/custom_hand/eval_traces/game_$(EVAL_TRACE_SEED).json
 format-script-all:
 	python3 scripts/format_trace.py runs/custom_hand/eval_traces
 
 zip:
-	zip data.zip runs/custom_hand/training_log.json combo.txt runs/* runs/custom_hand/eval_traces/* runs/custom_hand/eval_traces/game_30005.json
+	rm data.zip || true
+	zip data.zip runs/custom_hand/training_log.json combo.txt runs/custom_hand/eval_traces/*
 
-run: training eval-traces format-script zip
+run: custom-training eval-traces format-script zip
+	powershell.exe -c "[console]::beep(200,500)"
