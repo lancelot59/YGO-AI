@@ -148,6 +148,9 @@
       "description": "Synchro Summon Borreload Savage Dragon",
       "act": "SpSummon",
       "card": "27548199",
+      "place_choices": [
+        6
+      ],
       "prefer": [
         "36099130",
         "96228804",
