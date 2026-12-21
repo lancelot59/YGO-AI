@@ -135,6 +135,7 @@ class PPOTrainer:
         device: str = "cpu",
         output_dir: str | Path = "runs/ppo",
         ai_player: int = 0,
+        opening_hand: list[int | str] | None = None,
     ) -> None:
         self.deck = deck
         self.opponent_deck = opponent_deck
@@ -145,6 +146,7 @@ class PPOTrainer:
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         self.ai_player = ai_player
+        self.opening_hand = list(opening_hand) if opening_hand else None
 
         # Seed model initialization and minibatch shuffling reproducibly.
         torch.manual_seed(self.config.seed_start)
@@ -165,7 +167,7 @@ class PPOTrainer:
         path = self.output_dir / name
 
         payload = {
-            "format_version": 1,
+            "format_version": 2,
             "algorithm": "PPO",
             "model_state_dict": self.model.state_dict(),
             "optimizer_state_dict": self.optimizer.state_dict(),
@@ -173,6 +175,7 @@ class PPOTrainer:
             "deck": self.deck,
             "opponent_deck": self.opponent_deck,
             "ai_player": self.ai_player,
+            "opening_hand": self.opening_hand,
             "games_trained": self.games_trained,
             "update_count": self.update_count,
             "model_shapes": {
@@ -226,6 +229,7 @@ class PPOTrainer:
             reward_mode="duel",
             episode_done_mode="duel",
             oppo_info=False,
+            opening_hand=self.opening_hand,
         )
 
     def _collect_episode(self, env, observation, seed: int):
@@ -338,7 +342,7 @@ class PPOTrainer:
         elif winner == 1 - self.ai_player:
             outcome = "loss"
         else:
-            outcome = "unknown"
+            outcome = "draw"
 
         episode = {
             "states": states,
@@ -596,8 +600,8 @@ class PPOTrainer:
                     for episode in batch_episodes
                 )
 
-                unknown = sum(
-                    episode["outcome"] == "unknown"
+                draws = sum(
+                    episode["outcome"] == "draw"
                     for episode in batch_episodes
                 )
 
@@ -631,7 +635,7 @@ class PPOTrainer:
                     "games_trained": self.games_trained,
                     "wins": wins,
                     "losses": losses,
-                    "unknown": unknown,
+                    "draws": draws,
                     "incomplete": incomplete,
                     "win_rate": wins / max(1, wins + losses),
                     "average_decisions": float(
