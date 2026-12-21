@@ -301,6 +301,7 @@ COMBO_DEVICE           ?= cpu
 combo-demos:
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/run_magistus_fairy_tail_combo.py \
 		--deck "$(COMBO_DECK)" \
+		--combo-spec "$(COMBO_SPEC)" \
 		--opening-hand $(COMBO_OPENING_HAND) \
 		--seed $(COMBO_DEMO_SEED_START) \
 		--num-seeds $(COMBO_DEMO_SEEDS) \
