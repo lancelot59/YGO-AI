@@ -137,10 +137,10 @@ def test_regulus_empire_opening_rewards_three_separate_milestones():
     assert events["combo_steps_completed"] == 1
     assert tracker.index == 3
 
-    assert tracker.events["combo_steps_completed"] == 3
+    assert tracker.events["combo_steps_completed"] == 2
 
 
-def test_empire_rewards_verre_only_when_verre_enters_hand():
+def test_empire_search_advances_progress_without_reward_and_verre_action_is_rewarded():
     tracker = ComboRewardTracker()
     opening_hand = [
         card("96228804", location="Hand"),
