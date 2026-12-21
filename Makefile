@@ -293,10 +293,13 @@ COMBO_STOP_AFTER       ?= 37
 COMBO_BC_CHECKPOINT    ?= runs/fairy_tail/behavior_cloning.pt
 COMBO_BC_EPOCHS        ?= 150
 COMBO_PPO_GAMES        ?= 1000
+COMBO_EVAL_GAMES       ?= 100
+COMBO_EVAL_SEED_START  ?= 52000
+COMBO_EVAL_OUTPUT      ?= runs/fairy_tail/evaluation_bc.json
 COMBO_PPO_DIR          ?= runs/fairy_tail/ppo
 COMBO_DEVICE           ?= cpu
 
-.PHONY: combo-demos combo-pretrain combo-pipeline combo-finetune
+.PHONY: combo-demos combo-pretrain combo-pipeline combo-evaluate combo-finetune
 
 # Stage 1: execute the combo with a scripted resolver and record the policy's
 # exact observation/action labels at every decision, including resolver prompts.
@@ -324,6 +327,23 @@ combo-pretrain:
 combo-pipeline:
 	$(MAKE) combo-demos
 	$(MAKE) combo-pretrain
+
+# Evaluate the cloned policy before deciding whether PPO fine-tuning is needed.
+empty :=
+space := $(empty) $(empty)
+comma := ,
+COMBO_OPENING_HAND_CSV ?= $(subst $(space),$(comma),$(strip $(COMBO_OPENING_HAND)))
+
+combo-evaluate:
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+		--checkpoint "$(COMBO_BC_CHECKPOINT)" \
+		--deck "$(COMBO_DECK)" \
+		--opponent-deck $(OPPONENT) \
+		--games $(COMBO_EVAL_GAMES) \
+		--seed-start $(COMBO_EVAL_SEED_START) \
+		--deterministic \
+		--opening-hand "$(COMBO_OPENING_HAND_CSV)" \
+		--output "$(COMBO_EVAL_OUTPUT)"
 
 # Stage 3: optional PPO fine-tuning from the cloned policy. Optimizer state is
 # intentionally reset because behavioural cloning uses a different objective.
