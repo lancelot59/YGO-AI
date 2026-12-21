@@ -36,7 +36,6 @@ FAIRY_TAIL_COMBO = (
     {"act": "Summon", "card": "86937530"},                   # Luna
     {"act": "Activate", "card": "82119326"},                 # Tails fusion summon
     {"act": "SpSummon", "card": "65301952"},                 # Alchemic Magician
-    {"act": "Set", "card": "48130397"},                      # Set Super Polymerization
 )
 
 
