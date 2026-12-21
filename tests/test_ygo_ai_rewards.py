@@ -475,3 +475,48 @@ def test_search_milestones_are_reward_neutral_but_open_board_actions_are_rewarde
     assert reward == pytest.approx(COMBO_STEP_REWARD)
     assert events["combo_steps_completed"] == 1
     assert tracker.index == 3
+
+
+
+@pytest.mark.parametrize(
+    ("previous_index", "previous_card", "next_index", "next_card"),
+    [
+        # Artemis is used as Link Material to summon Endymion.
+        (5, "34755994", 6, "20714553"),
+        # Crowley is immediately used as Fusion Material by its trigger.
+        (13, "66532962", 14, "27548199"),
+    ],
+)
+def test_next_combo_action_is_not_reset_when_previous_monster_was_used_as_material(
+    previous_index, previous_card, next_index, next_card
+):
+    tracker = ComboRewardTracker()
+    tracker.index = previous_index
+
+    # The previous summon succeeds and its monster is visible on the field.
+    previous_step = MAGISTUS_FAIRY_TAILS_COMBO[previous_index]
+    reward, events = tracker.observe(
+        action(previous_step.card_id, previous_step.act_name,
+               effect_id=previous_step.effect_id or 0),
+        [card(previous_card)],
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_resets"] == 0
+    assert tracker.index == next_index
+
+    # By the time the next open-board action is selected, the previous
+    # monster has legitimately left the field as Link/Fusion Material.
+    next_step = MAGISTUS_FAIRY_TAILS_COMBO[next_index]
+    board_after_material_use = [
+        card(previous_card, location="Graveyard"),
+        card(next_card),
+    ]
+    reward, events = tracker.observe(
+        action(next_step.card_id, next_step.act_name,
+               effect_id=next_step.effect_id or 0),
+        board_after_material_use,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_resets"] == 0
+    assert events["combo_steps_completed"] == 1
+    assert tracker.index == next_index + 1
