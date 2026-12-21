@@ -40,10 +40,10 @@ def _card_name(card_id: Any) -> str:
 
 DEFAULT_OPENING_HAND = [
     "96228804",  # Regulus
-    "86937530",  # Fairy Tail - Luna
-    "25311006",  # Triple Tactics Talent
-    "24224830",  # Called by the Grave
-    "94145021",  # Droll & Lock Bird
+    "19326613",  # Fairy Tail - Luna
+    "48130397",  # Triple Tactics Talent
+    "1845204",  # Called by the Grave
+    "42544773",  # Droll & Lock Bird
 ]
 
 
