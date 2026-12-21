@@ -70,3 +70,42 @@ def test_tracker_stops_scoring_after_full_combo():
     assert tracker.completed is True
     assert tracker.steps_completed == len(FAIRY_TAIL_COMBO)
     assert tracker.score([action("Activate", "99999999")], 0) == 0.0
+
+
+
+def test_tracker_recovers_when_expected_action_becomes_impossible():
+    tracker = FairyTailComboTracker()
+    assert tracker.score([action("Activate", "96228804", effect=2)], 0) == COMBO_REWARD
+    # Empire is expected, but no longer offered at the next open-board state.
+    assert tracker.score([action("Summon", "86937530")], 0) == 0.0
+    assert tracker.next_step == 0
+    assert tracker.armed is False
+    assert tracker.broken_attempts == 1
+
+
+def test_tracker_rearms_on_new_regulus_opportunity():
+    tracker = FairyTailComboTracker()
+    assert tracker.score([action("Activate", "96228804", effect=2)], 0) == COMBO_REWARD
+    assert tracker.score([action("Summon", "86937530")], 0) == 0.0
+    regulus = action("Activate", "96228804", effect=2)
+    assert tracker.score([regulus], 0) == COMBO_REWARD
+    assert tracker.next_step == 1
+
+
+def test_tails_has_two_distinct_idle_milestones_and_final_set():
+    tails_indices = [
+        i for i, step in enumerate(FAIRY_TAIL_COMBO)
+        if step["act"] == "Activate" and step["card"] == "82119326"
+    ]
+    assert len(tails_indices) == 2
+    assert FAIRY_TAIL_COMBO[-1] == {"act": "Set", "card": "48130397"}
+
+
+def test_progress_vector_identifies_next_step_and_completion():
+    tracker = FairyTailComboTracker()
+    assert tracker.progress_vector().argmax() == 0
+    tracker.score([action("Activate", "96228804", effect=2)], 0)
+    assert tracker.progress_vector().argmax() == 1
+    for step in FAIRY_TAIL_COMBO[1:]:
+        tracker.score([action(step["act"], step["card"], effect=step.get("effect_id", 0))], 0)
+    assert tracker.progress_vector().argmax() == len(FAIRY_TAIL_COMBO)
