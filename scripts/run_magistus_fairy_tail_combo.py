@@ -443,7 +443,7 @@ def main():
         "--stop-after",
         type=int,
         default=37,
-        help="Stop after this combo step (useful for debugging).",
+        help="Stop after this many combo actions (useful for debugging).",
     )
     parser.add_argument(
         "--opening-hand",
@@ -499,7 +499,7 @@ def main():
             print(format_actions(env))
 
             for combo_index, step in enumerate(COMBO):
-                if step["step"] > args.stop_after:
+                if combo_index >= args.stop_after:
                     break
                 total_reward += execute_step(
                     env,
@@ -511,7 +511,7 @@ def main():
                 )
                 completed_steps.append(step["step"])
 
-            expected_count = sum(step["step"] <= args.stop_after for step in COMBO)
+            expected_count = min(args.stop_after, len(COMBO))
             result = {
                 "combo": combo_spec.name,
                 "deck": args.deck,
