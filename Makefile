@@ -296,6 +296,7 @@ COMBO_PPO_GAMES        ?= 1000
 COMBO_EVAL_GAMES       ?= 100
 COMBO_EVAL_SEED_START  ?= 52000
 COMBO_EVAL_OUTPUT      ?= runs/fairy_tail/evaluation_bc.json
+COMBO_EVAL_CHECKPOINT   ?= $(COMBO_BC_CHECKPOINT)
 COMBO_PPO_DIR          ?= runs/fairy_tail/ppo
 COMBO_DEVICE           ?= cpu
 
@@ -336,7 +337,7 @@ COMBO_OPENING_HAND_CSV ?= $(subst $(space),$(comma),$(strip $(COMBO_OPENING_HAND
 
 combo-evaluate:
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
-		--checkpoint "$(COMBO_BC_CHECKPOINT)" \
+		--checkpoint "$(COMBO_EVAL_CHECKPOINT)" \
 		--deck "$(COMBO_DECK)" \
 		--opponent-deck $(OPPONENT) \
 		--games $(COMBO_EVAL_GAMES) \
