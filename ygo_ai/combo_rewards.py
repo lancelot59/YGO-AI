@@ -32,9 +32,11 @@ FAIRY_TAIL_COMBO = (
     {"act": "Activate", "card": "27632520"},                 # Wiccat effect
     {"act": "Activate", "card": "19144622"},                 # Matchgiru
     {"act": "Activate", "card": "56725612"},                 # Fairy Tail Ball
-    {"act": "Activate", "card": "82119326"},                 # Tails of the Fairy Tails
+    {"act": "Activate", "card": "82119326"},                 # Tails equips to Wiccat
     {"act": "Summon", "card": "86937530"},                   # Luna
+    {"act": "Activate", "card": "82119326"},                 # Tails fusion summon
     {"act": "SpSummon", "card": "65301952"},                 # Alchemic Magician
+    {"act": "Set", "card": "48130397"},                      # Set Super Polymerization
 )
 
 
@@ -66,6 +68,18 @@ class FairyTailComboTracker:
     wrong_actions: int = 0
     out_of_order_actions: int = 0
     total_reward: float = 0.0
+    broken_attempts: int = 0
+
+    def progress_vector(self):
+        import numpy as np
+        progress = np.zeros(len(FAIRY_TAIL_COMBO) + 1, dtype=np.float32)
+        progress[min(self.next_step, len(FAIRY_TAIL_COMBO))] = 1.0
+        return progress
+
+    def _reset_attempt(self):
+        self.next_step = 0
+        self.armed = False
+        self.broken_attempts += 1
 
     def score(self, legal_actions, selected_index: int) -> float:
         if not legal_actions:
@@ -86,6 +100,22 @@ class FairyTailComboTracker:
                 return 0.0
 
         expected = FAIRY_TAIL_COMBO[self.next_step]
+        # Only assess availability at an open-board decision. If the expected
+        # action is no longer legal, this attempt cannot continue. Do not keep
+        # punishing unrelated actions against an impossible milestone.
+        if not any(_matches(action, expected) for action in legal_actions):
+            self._reset_attempt()
+            first = FAIRY_TAIL_COMBO[0]
+            if any(_matches(action, first) for action in legal_actions):
+                self.armed = True
+                if _matches(selected, first):
+                    self.next_step = 1
+                    self.steps_completed += 1
+                    reward = COMBO_REWARD
+                    self.total_reward += reward
+                    return reward
+            return 0.0
+
         if _matches(selected, expected):
             self.next_step += 1
             self.steps_completed += 1
