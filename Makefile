@@ -106,7 +106,7 @@ TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 # "Magistus Fairy Tail"
-DECK             ?= "step 1"
+DECK             ?= "Magistus Fairy Tail"
 
 # Evaluation
 EVAL_GAMES       ?= 200

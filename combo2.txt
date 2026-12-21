@@ -1,0 +1,15 @@
+normal summon fairy tail luna
+luna effect -> add genia of the ring
+genia effect
+xyz summon wiccat
+wiccat effect -> send matchgiru and tails of the fairy tails
+matchgiru effect
+matchgiru effect -> add fairy tail ball
+fairy tail ball -> search luna
+tails of the fairy tails -> to matchgiru -> normal summon luna
+luna effect -> add fairy tail snow
+tails of the fairy tails -> fusion summon -> weaver of fairy tails using wiccat and snow.
+weaver effect -> special summon luna from deck
+xyz summon alchemic magician using luna, luna, and matchgiru
+end phase
+alchemic magician effect -> set super poly from deck
