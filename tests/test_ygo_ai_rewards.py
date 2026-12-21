@@ -250,7 +250,7 @@ def test_regulus_reveal_from_hand_does_not_reset_pending_empire_search():
 
 
 @pytest.mark.parametrize("prompt_name", ["SELECT_EFFECTYN", "SELECT_PLACE"])
-def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_name):
+def test_empire_search_advances_without_reward_on_any_prompt(prompt_name):
     tracker = ComboRewardTracker()
     opening_hand = [
         card("96228804", location="Hand"),
@@ -262,8 +262,8 @@ def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_
         opening_hand,
     )
 
-    # The search resolves after a non-SELECT_CARD prompt. The transition,
-    # rather than the prompt type, is what completes the milestone.
+    # The search resolves after a non-SELECT_CARD prompt. The transition
+    # advances the combo tracker, but earns no reward.
     after_search = [
         card("96228804", location="Hand"),
         card("34041788", location="Hand"),
@@ -273,8 +273,8 @@ def test_empire_search_is_rewarded_when_empire_enters_hand_on_any_prompt(prompt_
         after_search,
         opening_hand,
     )
-    assert reward == pytest.approx(COMBO_STEP_REWARD)
-    assert events["combo_steps_completed"] == 1
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
     assert events["non_combo_actions_penalized"] == 0
     assert tracker.index == 2
 
