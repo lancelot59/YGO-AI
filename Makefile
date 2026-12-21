@@ -317,7 +317,9 @@ combo-pretrain:
 		--device $(COMBO_DEVICE)
 
 # Stages 1 + 2. PPO fine-tuning is deliberately separate and optional.
-combo-pipeline: combo-demos combo-pretrain
+combo-pipeline:
+	$(MAKE) combo-demos
+	$(MAKE) combo-pretrain
 
 # Stage 3: optional PPO fine-tuning from the cloned policy. Optimizer state is
 # intentionally reset because behavioural cloning uses a different objective.
