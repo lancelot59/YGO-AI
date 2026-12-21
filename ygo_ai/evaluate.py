@@ -13,7 +13,8 @@ import torch
 from torch.distributions import Categorical
 
 from .policy import ActionScoringPolicy, PolicyObservation
-from .combo_rewards import FairyTailComboTracker
+from .combos import ComboSpec, FAIRY_TAIL_SPEC
+from .combo_rewards import ComboTracker
 
 
 def _info_int(info, key):
@@ -113,6 +114,11 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
     payload = torch.load(checkpoint, map_location=device, weights_only=False)
     model = ActionScoringPolicy(**payload.get("model_shapes", {})).to(device)
     model.load_state_dict(payload["model_state_dict"])
+    combo_spec = (
+        ComboSpec.from_dict(payload["combo_spec"])
+        if payload.get("combo_spec")
+        else FAIRY_TAIL_SPEC
+    )
     model.eval()
 
     env = YGOEnv(
@@ -143,10 +149,12 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             count = 0
             info = {}
             trace_steps = [] if trace_dir is not None else None
-            combo_tracker = FairyTailComboTracker()
+            combo_tracker = ComboTracker(combo_spec)
             while count < max_decisions:
                 state = PolicyObservation.from_raw(
-                    observation, combo_progress=combo_tracker.progress_vector()
+                    observation,
+                    combo_progress=combo_tracker.progress_vector(),
+                    combo_progress_size=combo_spec.progress_size,
                 )
                 if trace_steps is not None:
                     before = _trace_snapshot(observation)
