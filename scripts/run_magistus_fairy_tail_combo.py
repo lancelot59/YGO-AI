@@ -760,14 +760,17 @@ def main():
         dataset_path = recorder.save(
             args.record_demonstrations,
             metadata={
-                "combo_spec": [
-                    {
-                        key: step[key]
-                        for key in ("act", "card", "effect_id")
-                        if key in step
-                    }
-                    for step in COMBO
-                ],
+                "combo_spec": {
+                    "name": "fairy_tail",
+                    "steps": [
+                        {
+                            key: step[key]
+                            for key in ("act", "card", "effect_id")
+                            if key in step
+                        }
+                        for step in COMBO
+                    ],
+                },
                 "deck": args.deck,
                 "opening_hand": args.opening_hand,
                 "seeds": [args.seed + i for i in range(args.num_seeds)],
