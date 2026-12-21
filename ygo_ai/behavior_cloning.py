@@ -44,8 +44,8 @@ class DemonstrationRecorder:
         from .policy import PolicyObservation
 
         progress = np.zeros(self.combo_progress_size, dtype=np.float32)
-        if not 0 <= step_index < self.combo_progress_size - 1:
-            raise ValueError(f"invalid combo step index: {step_index}")
+        if not 0 <= step_index < self.combo_progress_size:
+            raise ValueError(f"invalid combo progress index: {step_index}")
         progress[step_index] = 1.0
 
         state = PolicyObservation.from_raw(
@@ -181,6 +181,13 @@ def train_behavior_cloning(
         raise ValueError("dataset contains a labelled action that is masked as illegal")
     if data["combo_progress"].ndim != 2:
         raise ValueError("combo_progress must be a rank-2 array")
+    if metadata.get("combo_spec"):
+        from .combos import ComboSpec
+        spec = ComboSpec.from_dict(metadata["combo_spec"])
+        if spec.progress_size != data["combo_progress"].shape[-1]:
+            raise ValueError(
+                "demonstration combo_progress width does not match combo specification"
+            )
 
     device_obj = torch.device(device)
     torch.manual_seed(config.seed)
