@@ -341,8 +341,10 @@ class PPOTrainer:
             outcome = "win"
         elif winner == 1 - self.ai_player:
             outcome = "loss"
-        else:
+        elif winner is not None:
             outcome = "draw"
+        else:
+            outcome = "unknown"
 
         episode = {
             "states": states,
@@ -605,6 +607,11 @@ class PPOTrainer:
                     for episode in batch_episodes
                 )
 
+                unknown = sum(
+                    episode["outcome"] == "unknown"
+                    for episode in batch_episodes
+                )
+
                 incomplete = sum(
                     episode["outcome"] == "incomplete"
                     for episode in batch_episodes
@@ -636,6 +643,7 @@ class PPOTrainer:
                     "wins": wins,
                     "losses": losses,
                     "draws": draws,
+                    "unknown": unknown,
                     "incomplete": incomplete,
                     "win_rate": wins / max(1, wins + losses),
                     "average_decisions": float(
