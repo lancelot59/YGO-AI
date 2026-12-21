@@ -123,7 +123,7 @@ def _print_state(env, turn: int, decision: int) -> list[Any]:
     if not actions:
         print("  (none)")
     else:
-        for i, action in enumerate(actions):
+        for i, action in enumerate(actions, start=1):
             print(_action_label(i, action))
     return actions
 
@@ -200,14 +200,15 @@ def main() -> int:
             if raw in {"r", "refresh", ""}:
                 continue
             try:
-                selected_index = int(raw)
+                selected_number = int(raw)
             except ValueError:
                 print("Please enter a listed number, 'r', or 'q'.")
                 continue
-            if not 0 <= selected_index < len(actions):
-                print(f"Invalid action. Choose 0 through {len(actions) - 1}.")
+            if not 1 <= selected_number <= len(actions):
+                print(f"Invalid action. Choose 1 through {len(actions)}.")
                 continue
 
+            selected_index = selected_number - 1
             selected = actions[selected_index]
             combo_reward = tracker.score(actions, selected_index)
 
@@ -222,7 +223,7 @@ def main() -> int:
             decision += 1
 
             print("\n" + "-" * 92)
-            print("EXECUTED: " + _action_label(selected_index, selected))
+            print("EXECUTED: " + _action_label(selected_number, selected))
             print(
                 "REWARD: "
                 f"environment={environment_reward:+.3f} | "
