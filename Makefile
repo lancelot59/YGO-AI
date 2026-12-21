@@ -350,22 +350,29 @@ combo-evaluate:
 # intentionally reset because behavioural cloning uses a different objective.
 combo-finetune:
 	@mkdir -p "$(COMBO_PPO_DIR)"
-	@resume_checkpoint="$(COMBO_BC_CHECKPOINT)"; \
-	weights_only="--resume-weights-only"; \
-	if [ -f "$(COMBO_PPO_DIR)/latest.pt" ]; then \
+	@if [ -f "$(COMBO_PPO_DIR)/latest.pt" ]; then \
 		echo "Resuming existing PPO fine-tuning checkpoint"; \
-		resume_checkpoint="$(COMBO_PPO_DIR)/latest.pt"; \
-		weights_only=""; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck "$(COMBO_DECK)" \
+			--opponent-deck $(OPPONENT) \
+			--games $(COMBO_PPO_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(COMBO_PPO_DIR)" \
+			--opening-hand $(COMBO_OPENING_HAND) \
+			--combo-spec "$(COMBO_SPEC)" \
+			--resume "$(COMBO_PPO_DIR)/latest.pt"; \
 	else \
 		echo "Starting PPO fine-tuning from behavioural-cloning weights"; \
-	fi; \
-	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
-		--deck "$(COMBO_DECK)" \
-		--opponent-deck $(OPPONENT) \
-		--games $(COMBO_PPO_GAMES) \
-		--games-per-update $(GAMES_PER_UPDATE) \
-		--seed-start $(TRAIN_SEED) \
-		--output-dir "$(COMBO_PPO_DIR)" \
-		--opening-hand $(COMBO_OPENING_HAND) \
-		--combo-spec "$(COMBO_SPEC)" \
-		--resume "$resume_checkpoint" $weights_only
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck "$(COMBO_DECK)" \
+			--opponent-deck $(OPPONENT) \
+			--games $(COMBO_PPO_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(COMBO_PPO_DIR)" \
+			--opening-hand $(COMBO_OPENING_HAND) \
+			--combo-spec "$(COMBO_SPEC)" \
+			--resume "$(COMBO_BC_CHECKPOINT)" \
+			--resume-weights-only; \
+	fi
