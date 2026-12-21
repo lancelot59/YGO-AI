@@ -177,6 +177,11 @@ def diagnose(
     model.load_state_dict(payload["model_state_dict"])
     model.eval()
 
+    # Reuse the exact custom opening hand saved with the training checkpoint.
+    # This keeps the diagnostic replay aligned with the conditions the policy
+    # was trained under, without duplicating hand IDs in this script.
+    opening_hand = payload.get("opening_hand")
+
     card_names = load_card_names(names_path)
     env = YGOEnv(
         mode=GameMode.PLAY_VS_OPPONENT,
@@ -191,7 +196,10 @@ def diagnose(
         reward_mode="duel",
         episode_done_mode="duel",
         oppo_info=False,
+        opening_hand=opening_hand,
     )
+
+    print(f"Opening hand from checkpoint: {opening_hand or 'none (random)'}")
 
     tracker = FairyTailComboTracker()
     observation = env.obs
