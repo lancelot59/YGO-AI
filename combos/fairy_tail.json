@@ -2,97 +2,273 @@
   "name": "fairy_tail",
   "steps": [
     {
+      "step": 1,
+      "description": "Activate Regulus in hand",
       "act": "Activate",
       "card": "96228804",
-      "effect_id": 2
+      "effect_id": 2,
+      "prefer": [
+        "86937530"
+      ],
+      "activate": [
+        "96228804"
+      ]
     },
     {
+      "step": 3,
+      "description": "Activate Empire of Endymion",
       "act": "Activate",
-      "card": "34041788"
+      "card": "34041788",
+      "prefer": [
+        "22623509"
+      ],
+      "activate": [
+        "22623509"
+      ]
     },
     {
+      "step": 4,
+      "description": "Activate Verre to Special Summon itself",
       "act": "Activate",
-      "card": "22623509"
+      "card": "22623509",
+      "prefer": [
+        "73664385"
+      ],
+      "activate": [
+        "22623509"
+      ]
     },
     {
+      "step": 6,
+      "description": "Link Summon Artemis",
       "act": "SpSummon",
-      "card": "34755994"
+      "card": "34755994",
+      "prefer": [
+        "96228804"
+      ]
     },
     {
+      "step": 7,
+      "description": "Link Summon Endymion",
       "act": "SpSummon",
-      "card": "20714553"
+      "card": "20714553",
+      "prefer": [
+        "22623509",
+        "34755994"
+      ],
+      "activate": [
+        "20714553"
+      ]
     },
     {
+      "step": 9,
+      "description": "Activate Artemis",
       "act": "Activate",
-      "card": "34755994"
+      "card": "34755994",
+      "prefer": [
+        "42544773"
+      ]
     },
     {
+      "step": 10,
+      "description": "Activate Spenta",
       "act": "Activate",
-      "card": "42544773"
+      "card": "42544773",
+      "prefer": [
+        "875572",
+        "37260677"
+      ],
+      "prefer_unselect": [
+        "875572",
+        "20714553"
+      ],
+      "activate": [
+        "875572"
+      ]
     },
     {
+      "step": 14,
+      "description": "Activate Verre Magic - Lacrima of Light",
       "act": "Activate",
-      "card": "73664385"
+      "card": "73664385",
+      "prefer": [
+        "64756282"
+      ]
     },
     {
+      "step": 15,
+      "description": "Activate Genni",
       "act": "Activate",
-      "card": "64756282"
+      "card": "64756282",
+      "prefer": [
+        "73664385",
+        "36099130"
+      ],
+      "option_index": 1,
+      "activate": [
+        "36099130"
+      ]
     },
     {
+      "step": 16,
+      "description": "Activate Zoroa, the Magistus of Flame",
       "act": "Activate",
-      "card": "36099130"
+      "card": "36099130",
+      "prefer": [
+        "36099130",
+        "34755994",
+        "96228804"
+      ],
+      "activate": [
+        "36099130"
+      ]
     },
     {
+      "step": 18,
+      "description": "Activate Spenta again",
       "act": "Activate",
-      "card": "42544773"
+      "card": "42544773",
+      "prefer": [
+        "96228804",
+        "20714553"
+      ]
     },
     {
+      "step": 19,
+      "description": "Synchro Summon first Magistus Chorozo",
       "act": "SpSummon",
-      "card": "66532962"
+      "card": "66532962",
+      "prefer": [
+        "20714553",
+        "34755994"
+      ]
     },
     {
+      "step": 20,
+      "description": "Synchro Summon Borreload Savage Dragon",
       "act": "SpSummon",
-      "card": "27548199"
+      "card": "27548199",
+      "prefer": [
+        "36099130",
+        "96228804",
+        "20714553"
+      ],
+      "activate": [
+        "27548199"
+      ]
     },
     {
+      "step": 13,
+      "description": "Activate Zoroa, the Magistus Verethragna",
       "act": "Activate",
-      "card": "37260677"
+      "card": "37260677",
+      "prefer": [
+        "34755994"
+      ]
     },
     {
+      "step": 22,
+      "description": "Synchro Summon second Magistus Chorozo",
       "act": "SpSummon",
-      "card": "66532962"
+      "card": "66532962",
+      "prefer": [
+        "20714553",
+        "34755994"
+      ]
     },
     {
+      "step": 23,
+      "description": "Xyz Summon Wiccat",
       "act": "SpSummon",
-      "card": "27632520"
+      "card": "27632520",
+      "prefer": [
+        "66532962",
+        "66532962"
+      ]
     },
     {
+      "step": 24,
+      "description": "Activate Wiccat",
       "act": "Activate",
-      "card": "27632520"
+      "card": "27632520",
+      "prefer": [
+        "66532962",
+        "66532962",
+        "19144622",
+        "82119326"
+      ]
     },
     {
+      "step": 25,
+      "description": "Activate Matchgiru",
       "act": "Activate",
-      "card": "19144622"
+      "card": "19144622",
+      "prefer": [
+        "56725612"
+      ],
+      "activate": [
+        "19144622"
+      ]
     },
     {
+      "step": 27,
+      "description": "Activate Fairy Tail Ball",
       "act": "Activate",
-      "card": "56725612"
+      "card": "56725612",
+      "prefer": [
+        "86937530"
+      ],
+      "activate": [
+        "56725612"
+      ]
     },
     {
+      "step": 29,
+      "description": "Activate Tails of the Fairy Tails",
       "act": "Activate",
-      "card": "82119326"
+      "card": "82119326",
+      "prefer": [
+        "27632520",
+        "86937530",
+        "86937530"
+      ],
+      "activate": [
+        "82119326",
+        "86937530"
+      ]
     },
     {
+      "step": 32,
+      "description": "Normal Summon Luna",
       "act": "Summon",
-      "card": "86937530"
+      "card": "86937530",
+      "prefer": [
+        "55623480"
+      ],
+      "activate": [
+        "86937530"
+      ]
     },
     {
+      "step": 34,
+      "description": "Activate Tails to Fusion Summon Teller of the Fairy Tails",
       "act": "Activate",
-      "card": "82119326"
+      "card": "82119326",
+      "prefer": [
+        "27632520",
+        "55623480"
+      ]
     },
     {
+      "step": 35,
+      "description": "Xyz Summon Alchemic Magician",
       "act": "SpSummon",
-      "card": "65301952"
+      "card": "65301952",
+      "prefer": [
+        "86937530",
+        "86937530",
+        "19144622"
+      ]
     }
   ]
 }
