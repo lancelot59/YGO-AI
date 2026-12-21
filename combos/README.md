@@ -32,6 +32,9 @@ make combo-pipeline
 
 This runs the scripted collector over multiple deterministic seeds and then
 behaviour-clones the existing action-scoring policy. It does not launch PPO.
+The defaults use the full `magistus fairy tail` deck and the five-card opening
+hand from the known scripted run. Override `COMBO_DECK` and
+`COMBO_OPENING_HAND` to collect demonstrations under a different setup.
 
 Optional PPO fine-tuning:
 
