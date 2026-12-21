@@ -12,6 +12,7 @@ def small_policy():
         global_size=3,
         history_shape=(5, 4),
         action_shape=(7, 12),
+        combo_progress_size=23,
         state_hidden=32,
         state_size=16,
     )
@@ -48,6 +49,7 @@ def test_policy_only_samples_legal_actions():
         history=np.zeros((5, 4), dtype=np.uint8),
         actions=np.zeros((7, 12), dtype=np.uint8),
         action_mask=np.array([False, True, False, True, False, False, False]),
+        combo_progress=np.eye(1, 23, 0, dtype=np.float32).reshape(-1),
     )
     for _ in range(20):
         action, log_prob, value = model.act(state, torch.device("cpu"))
@@ -67,7 +69,9 @@ def test_policy_forward_shapes_and_masking():
     actions = torch.zeros((2, 7, 12))
     mask = torch.tensor([[True, False, True, False, False, False, False],
                          [False, True, True, False, False, False, False]])
-    logits, values = model(cards, global_state, history, actions, mask)
+    progress = torch.zeros((2, 23))
+    progress[:, 0] = 1.0
+    logits, values = model(cards, global_state, history, actions, mask, progress)
     assert logits.shape == (2, 7)
     assert values.shape == (2,)
     assert torch.isfinite(logits[mask]).all()
@@ -83,6 +87,7 @@ def test_policy_rejects_empty_legal_action_mask():
             torch.zeros((1, 5, 4)),
             torch.zeros((1, 7, 12)),
             torch.zeros((1, 7), dtype=torch.bool),
+            torch.zeros((1, 23)),
         )
 
 
