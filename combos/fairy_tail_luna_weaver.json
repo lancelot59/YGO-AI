@@ -3,21 +3,11 @@
   "steps": [
     {
       "step": 1,
-      "description": "Normal Summon Fairy Tail - Luna",
+      "description": "Normal Summon Fairy Tail - Luna and add Genia of the Ring",
       "act": "Summon",
-      "card": "86937530"
-    },
-    {
-      "step": 2,
-      "description": "Activate Luna to add Genia of the Ring",
-      "act": "Activate",
       "card": "86937530",
-      "prefer": [
-        "40041559"
-      ],
-      "activate": [
-        "86937530"
-      ]
+      "prefer": ["40041559"],
+      "activate": ["86937530"]
     },
     {
       "step": 3,
@@ -44,6 +34,8 @@
       "act": "Activate",
       "card": "27632520",
       "prefer": [
+        "86937530",
+        "40041559",
         "19144622",
         "82119326"
       ],
@@ -81,17 +73,17 @@
       "act": "Activate",
       "card": "82119326",
       "prefer": [
-        "19144622"
-      ],
-      "activate": [
-        "82119326"
+        "19144622",
+        "82119326",
+        "55623480"
       ]
     },
     {
       "step": 9,
-      "description": "Normal Summon the second Luna",
-      "act": "Summon",
-      "card": "86937530"
+      "description": "Activate Tails of the Fairy Tails in the GY and Normal Summon Luna",
+      "act": "Activate",
+      "card": "82119326",
+      "prefer": ["78021082","27632520", "55623480"]
     },
     {
       "step": 10,
