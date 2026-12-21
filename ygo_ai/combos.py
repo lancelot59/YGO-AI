@@ -36,7 +36,7 @@ FAIRY_TAIL_STEPS = (
 
 @dataclass(frozen=True)
 class ComboSpec:
-    """An ordered sequence of open-board actions; resolver prompts are not steps."""
+    """An ordered sequence of card actions and optional phase transitions."""
 
     name: str
     steps: tuple[Mapping[str, Any], ...]
