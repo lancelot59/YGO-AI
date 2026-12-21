@@ -118,3 +118,12 @@ def test_combo_tracker_supports_phase_transition_steps():
     assert tracker.score([Action("Phase", None, phase=512)], 0) == COMBO_REWARD
     assert tracker.score([Action("Activate", "200")], 0) == COMBO_REWARD
     assert tracker.completed
+
+
+
+def test_luna_weaver_combo_spec_includes_end_phase():
+    spec = ComboSpec.from_file(Path("combos/fairy_tail_luna_weaver.json"))
+    assert spec.name == "fairy_tail_luna_weaver"
+    assert len(spec.steps) == 15
+    assert spec.steps[13]["phase_id"] == 512
+    assert spec.steps[14]["card"] == "65301952"
