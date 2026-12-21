@@ -83,27 +83,27 @@ def _print_state(env, turn: int, decision: int) -> list[Any]:
         "Graveyard": [],
         "Banished / other": [],
     }
-    for card in cards:
-        data = _plain(card)
-        location = str(data.get("location", data.get("loc", ""))).lower()
-        if "hand" in location:
-            groups["Hand"].append(card)
-        elif "grave" in location:
-            groups["Graveyard"].append(card)
-        elif "monster" in location or "mzone" in location:
-            groups["Monster zones"].append(card)
-        elif "spell" in location or "szone" in location or "trap" in location:
-            groups["Spell/Trap zones"].append(card)
-        else:
-            groups["Banished / other"].append(card)
+    #for card in cards:
+    #    data = _plain(card)
+    #    location = str(data.get("location", data.get("loc", ""))).lower()
+    #    if "hand" in location:
+    #        groups["Hand"].append(card)
+    #    elif "grave" in location:
+    #        groups["Graveyard"].append(card)
+    #    elif "monster" in location or "mzone" in location:
+    #        groups["Monster zones"].append(card)
+    #    elif "spell" in location or "szone" in location or "trap" in location:
+    #        groups["Spell/Trap zones"].append(card)
+    #    else:
+    #        groups["Banished / other"].append(card)
 
-    for heading, group in groups.items():
-        print(f"\n{heading}:")
-        if not group:
-            print("  (empty / not visible)")
-        else:
-            for card in group:
-                print("  - " + _card_label(card))
+#    for heading, group in groups.items():
+#        print(f"\n{heading}:")
+#        if not group:
+#            print("  (empty / not visible)")
+#        else:
+#            for card in group:
+#                print("  - " + _card_label(card))
 
     print("\nLegal actions:")
     if not actions:
