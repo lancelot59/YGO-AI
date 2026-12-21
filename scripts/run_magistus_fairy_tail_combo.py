@@ -14,6 +14,7 @@ import numpy as np
 from ygoenv import GameMode, YGOEnv
 from ygoenv.decoding import decode_all_batch
 from ygo_ai.behavior_cloning import DemonstrationRecorder
+from ygo_ai.combos import FAIRY_TAIL_SPEC
 
 
 # ---------------------------------------------------------------------------
@@ -684,8 +685,20 @@ def main():
     if args.num_seeds <= 0:
         parser.error("--num-seeds must be positive")
 
+    if len(COMBO) != len(FAIRY_TAIL_SPEC.steps):
+        raise RuntimeError("Scripted combo plan and FAIRY_TAIL_SPEC have different lengths")
+    for index, (plan_step, policy_step) in enumerate(zip(COMBO, FAIRY_TAIL_SPEC.steps)):
+        for key in ("act", "card", "effect_id"):
+            if plan_step.get(key) != policy_step.get(key):
+                raise RuntimeError(
+                    f"Scripted combo and policy spec disagree at step {index}, field {key!r}"
+                )
+
     recorder = (
-        DemonstrationRecorder("fairy_tail", len(COMBO) + 1)
+        DemonstrationRecorder(
+            FAIRY_TAIL_SPEC.name,
+            FAIRY_TAIL_SPEC.progress_size,
+        )
         if args.record_demonstrations
         else None
     )
@@ -779,17 +792,7 @@ def main():
         dataset_path = recorder.save(
             args.record_demonstrations,
             metadata={
-                "combo_spec": {
-                    "name": "fairy_tail",
-                    "steps": [
-                        {
-                            key: step[key]
-                            for key in ("act", "card", "effect_id")
-                            if key in step
-                        }
-                        for step in COMBO
-                    ],
-                },
+                "combo_spec": FAIRY_TAIL_SPEC.to_dict(),
                 "deck": args.deck,
                 "opening_hand": args.opening_hand,
                 "seeds": [args.seed + i for i in range(args.num_seeds)],
