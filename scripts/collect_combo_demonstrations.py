@@ -163,7 +163,6 @@ def resolve_prompts(
     activate=(),
     option_index=0,
     max_prompts=60,
-    step_number=None,
     place_choices=(),
     log,
     step_description,
@@ -401,7 +400,6 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
         prefer_unselect=step.get("prefer_unselect"),
         activate=step.get("activate", ()),
         option_index=step.get("option_index", 0),
-        step_number=step["step"],
         place_choices=step.get("place_choices", ()),
         log=log,
         step_description=description,
@@ -459,6 +457,8 @@ def main():
 
     if args.num_seeds <= 0:
         parser.error("--num-seeds must be positive")
+    if args.stop_after <= 0:
+        parser.error("--stop-after must be positive")
 
     global COMBO
     combo_spec = ComboSpec.from_file(args.combo_spec)
