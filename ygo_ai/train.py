@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 
+from .combos import ComboSpec
 from .ppo import PPOConfig, PPOTrainer
 
 
@@ -23,6 +24,15 @@ def main() -> None:
     parser.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
     parser.add_argument("--output-dir", default="runs/ppo_tear")
     parser.add_argument("--resume", help="checkpoint to resume from")
+    parser.add_argument(
+        "--resume-weights-only",
+        action="store_true",
+        help="Load model weights but do not restore the checkpoint optimizer (useful after behavioural cloning).",
+    )
+    parser.add_argument(
+        "--combo-spec",
+        help="Path to a JSON combo specification. Defaults to Fairy Tail.",
+    )
     parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--ai-player", type=int, choices=(0, 1), default=0)
     parser.add_argument(
@@ -51,9 +61,13 @@ def main() -> None:
         output_dir=args.output_dir,
         ai_player=args.ai_player,
         opening_hand=args.opening_hand,
+        combo_spec=ComboSpec.from_file(args.combo_spec) if args.combo_spec else None,
     )
     if args.resume:
-        trainer.load_checkpoint(args.resume)
+        trainer.load_checkpoint(
+            args.resume,
+            load_optimizer=not args.resume_weights_only,
+        )
     history = trainer.train()
     print(json.dumps({"updates": len(history), "games_trained": trainer.games_trained, "checkpoint": str(trainer.output_dir / "latest.pt")}, indent=2))
 
