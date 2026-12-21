@@ -205,6 +205,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                 "decisions": count,
                 "win_reason": _info_int(info, "win_reason") if done else None,
                 "combo_steps_completed": combo_tracker.steps_completed,
+                "combo_completed": combo_tracker.completed,
                 "combo_wrong_actions": combo_tracker.wrong_actions,
                 "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
                 "combo_broken_attempts": combo_tracker.broken_attempts,
@@ -253,13 +254,9 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         "average_combo_steps_completed": float(np.mean([
             record["combo_steps_completed"] for record in records
         ])) if records else 0.0,
-        "full_combo_completions": sum(
-            record["combo_steps_completed"] == len(combo_spec.steps)
-            for record in records
-        ),
+        "full_combo_completions": sum(record["combo_completed"] for record in records),
         "combo_completion_rate": (
-            sum(record["combo_steps_completed"] == len(combo_spec.steps) for record in records)
-            / len(records)
+            sum(record["combo_completed"] for record in records) / len(records)
             if records else 0.0
         ),
         "combo_wrong_actions_total": sum(
