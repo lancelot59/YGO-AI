@@ -87,9 +87,7 @@ assets/locale/zh/strings.conf: assets/locale/zh
 
 # ===== Cleanup =====
 clean:
-	rm -rf scripts/script
-	rm -rf $(SCRIPTS_DIR)
-	rm -rf assets/locale/en assets/locale/zh
+	rm -r runs/*
 
 
 PYTHON          ?= python3
@@ -102,7 +100,7 @@ CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
-TRAIN_GAMES      ?= 2500
+TRAIN_GAMES      ?= 500
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
@@ -117,7 +115,7 @@ EVAL_SEED        ?= 30000
 STAGE_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
 
 # ===== AI training =====
-.PHONY: training evaluation
+.PHONY: training custom-training evaluation
 
 training:
 	@mkdir -p "$(STAGE1_DIR)"
@@ -142,6 +140,37 @@ training:
 			--checkpoint-every $(CHECKPOINT_EVERY) \
 			--seed-start $(TRAIN_SEED) \
 			--output-dir "$(STAGE1_DIR)"; \
+	fi
+
+
+# ===== AI training with a fixed opening hand =====
+# Defaults to Regulus + Droll & Lock Bird. Uses the same deck/opponent/training
+# settings as 'training', but keeps its checkpoint and log in a separate folder.
+custom-training:
+	@mkdir -p "$(CUSTOM_STAGE_DIR)"
+	@if [ -f "$(CUSTOM_STAGE_CHECKPOINT)" ]; then \
+		echo "Resuming custom-hand training from $(CUSTOM_STAGE_CHECKPOINT)"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games $(TRAIN_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(CUSTOM_STAGE_DIR)" \
+			--opening-hand $(CUSTOM_OPENING_HAND) \
+			--resume "$(CUSTOM_STAGE_CHECKPOINT)"; \
+	else \
+		echo "Starting custom-hand training from scratch"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck $(DECK) \
+			--opponent-deck $(OPPONENT) \
+			--games $(TRAIN_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--checkpoint-every $(CHECKPOINT_EVERY) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(CUSTOM_STAGE_DIR)" \
+			--opening-hand $(CUSTOM_OPENING_HAND); \
 	fi
 
 
@@ -240,11 +269,7 @@ format-script:
 format-script-all:
 	python3 scripts/format_trace.py runs/custom_hand/eval_traces
 
-.PHONY: eval-traces clean-eval-traces eval-full eval-random format-script format-script-all zip run
-
 zip:
-	zip -r data.zip runs/custom_hand/training_log.json combo.txt runs/custom_hand/eval_traces
+	zip data.zip runs/custom_hand/training_log.json combo.txt runs/* runs/custom_hand/eval_traces/* runs/custom_hand/eval_traces/game_30005.json
 
-# Keep the workflow sequential even when make is invoked with -j.
-run:
-	$(MAKE) training && $(MAKE) eval-traces && $(MAKE) format-script && $(MAKE) zip
+run: training eval-traces format-script zip
