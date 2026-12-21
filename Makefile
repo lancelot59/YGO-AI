@@ -297,7 +297,7 @@ COMBO_DEVICE           ?= cpu
 .PHONY: combo-demos combo-pretrain combo-pipeline combo-finetune
 
 # Stage 1: execute the combo with a scripted resolver and record the policy's
-# exact observation/action labels at every SELECT_IDLECMD decision.
+# exact observation/action labels at every decision, including resolver prompts.
 combo-demos:
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/run_magistus_fairy_tail_combo.py \
 		--deck "$(COMBO_DECK)" \
