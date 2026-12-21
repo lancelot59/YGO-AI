@@ -13,6 +13,7 @@ import torch
 from torch.distributions import Categorical
 
 from .policy import ActionScoringPolicy, PolicyObservation
+from .combo_rewards import FairyTailComboTracker
 
 
 def _info_int(info, key):
@@ -136,8 +137,11 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             count = 0
             info = {}
             trace_steps = [] if trace_dir is not None else None
+            combo_tracker = FairyTailComboTracker()
             while count < max_decisions:
-                state = PolicyObservation.from_raw(observation)
+                state = PolicyObservation.from_raw(
+                    observation, combo_progress=combo_tracker.progress_vector()
+                )
                 if trace_steps is not None:
                     before = _trace_snapshot(observation)
                     action, policy_trace = _trace_policy_decision(
@@ -145,9 +149,12 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                     )
                 else:
                     action = model.act(state, device, deterministic=deterministic)[0]
+                from ygoenv.decoding import decode_actions
+                decoded_actions = decode_actions(state.actions)
                 observation, _, terminated, truncated, infos = env.step(
                     np.asarray([action], dtype=np.int32)
                 )
+                combo_reward = combo_tracker.score(decoded_actions, action)
                 count += 1
                 info = infos[0] if infos else {}
                 is_terminated = bool(terminated[0])
@@ -157,6 +164,8 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                         "decision": count,
                         "before": before,
                         "policy": policy_trace,
+                        "combo_progress_index": int(state.combo_progress.argmax()),
+                        "combo_reward": combo_reward,
                         "after": _trace_snapshot(observation),
                         "terminated": is_terminated,
                         "truncated": is_truncated,
@@ -181,6 +190,10 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                 "winner_player": winner,
                 "decisions": count,
                 "win_reason": _info_int(info, "win_reason") if done else None,
+                "combo_steps_completed": combo_tracker.steps_completed,
+                "combo_wrong_actions": combo_tracker.wrong_actions,
+                "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
+                "combo_broken_attempts": combo_tracker.broken_attempts,
             })
             if trace_steps is not None:
                 trace_path = Path(trace_dir)
