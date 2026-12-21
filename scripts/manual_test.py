@@ -40,10 +40,7 @@ def _card_name(card_id: Any) -> str:
 
 DEFAULT_OPENING_HAND = [
     "96228804",  # Regulus
-    "19326613",  # Fairy Tail - Luna
-    "48130397",  # Triple Tactics Talent
-    "1845204",  # Called by the Grave
-    "42544773",  # Droll & Lock Bird
+    "94145021",  # Fairy Tail - Luna
 ]
 
 
@@ -141,7 +138,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Manually play a Fairy Tail / Magistus duel and inspect rewards."
     )
-    parser.add_argument("--deck", default="magistus fairy tail")
+    parser.add_argument("--deck", default="step 1")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--opening-hand",
