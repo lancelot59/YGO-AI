@@ -1,0 +1,57 @@
+# Reusable combo specifications
+
+A combo is a JSON object with a `name` and an ordered `steps` array. The same
+specification is used by the scripted demonstration collector, the combo
+progress tracker, PPO, and evaluation.
+
+Each step contains:
+
+- `step`: human-readable sequence number used by `--stop-after`.
+- `description`: readable label for logs.
+- `act` and `card`: the expected open-board action.
+- `effect_id` (optional): further distinguishes activations such as Regulus.
+- `prefer`: card IDs preferred for `SELECT_CARD` / `SELECT_TRIBUTE`.
+- `prefer_unselect`: card IDs and multiplicities for multi-card selection.
+- `activate`: effect card IDs to prioritise during chain/effect prompts.
+- `option_index`: option to choose for `SELECT_OPTION` (defaults to 0).
+- `place_choices`: ordered `place` values for `SELECT_PLACE` prompts. Any
+  additional placement prompts default to the first legal option.
+
+The collector records **every decision**, including resolver prompts, with the
+exact legal-action index selected by the script. This is important: the policy
+must learn both the open-board combo actions and the target/material/option
+choices needed to resolve them.
+
+## Run the pipeline
+
+From the repository root:
+
+```bash
+make combo-pipeline
+```
+
+This runs the scripted collector over multiple deterministic seeds and then
+behaviour-clones the existing action-scoring policy. It does not launch PPO.
+
+Optional PPO fine-tuning:
+
+```bash
+make combo-finetune
+```
+
+The Makefile variables `COMBO_SPEC`, `COMBO_DECK`, `COMBO_OPENING_HAND`,
+`COMBO_DEMO_SEEDS`, `COMBO_DATASET`, and `COMBO_BC_CHECKPOINT` can be
+overridden on the command line.
+
+## Add another combo
+
+Create another JSON file using the same schema and set `COMBO_SPEC` to its
+path. The scripted runner supports the prompt types listed above. If a new
+combo needs a different resolver rule, extend the generic resolver rather than
+putting combo-specific conditions into the policy or PPO trainer.
+
+The behaviour-cloning dataset stores raw policy observations, legal-action
+masks, selected action indices, combo progress, step indices, and seed IDs.
+The trainer uses seed-separated validation when multiple seeds are present and
+early-stops on validation loss. The resulting checkpoint can be loaded by PPO
+with `--resume-weights-only`, which deliberately starts a fresh PPO optimizer.
