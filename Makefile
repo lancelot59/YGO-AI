@@ -307,6 +307,8 @@ combo-demos:
 		--opening-hand $(COMBO_OPENING_HAND) \
 		--seed $(COMBO_DEMO_SEED_START) \
 		--num-seeds $(COMBO_DEMO_SEEDS) \
+		--stop-after $(COMBO_STOP_AFTER) \
+		--output "$(COMBO_RUN_LOG)" \
 		--record-demonstrations "$(COMBO_DATASET)"
 
 # Stage 2: supervised pretraining. Early stopping selects the best validation
