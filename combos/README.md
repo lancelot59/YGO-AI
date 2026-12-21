@@ -6,7 +6,7 @@ progress tracker, PPO, and evaluation.
 
 Each step contains:
 
-- `step`: human-readable sequence number used by `--stop-after`.
+- `step`: human-readable sequence label used in logs. The collector's `--stop-after` counts entries in the JSON array.
 - `description`: readable label for logs.
 - `act` and `card`: the expected open-board action.
 - `effect_id` (optional): further distinguishes activations such as Regulus.
