@@ -116,18 +116,18 @@ def test_regulus_empire_opening_rewards_three_separate_milestones():
     assert events["combo_steps_completed"] == 1
     assert tracker.index == 1
 
-    # 2. Empire is rewarded only when it actually moves into our hand.
+    # 2. The search result advances progress but is not a player-facing action.
     after_search = [
         card("96228804", location="Hand"),
         card("34041788", location="Hand"),
     ]
     prompt = action("34041788", None, msg_name="SELECT_CARD")
     reward, events = tracker.observe(prompt, after_search, before)
-    assert reward == pytest.approx(COMBO_STEP_REWARD)
-    assert events["combo_steps_completed"] == 1
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
     assert tracker.index == 2
 
-    # 3. Activating Empire is another immediate milestone.
+    # 3. Activating Empire from the open-board menu is rewarded.
     reward, events = tracker.observe(
         action("34041788", "Activate", effect_id=1),
         after_search,
@@ -168,7 +168,7 @@ def test_empire_rewards_verre_only_when_verre_enters_hand():
     assert reward == pytest.approx(COMBO_STEP_REWARD)
     assert tracker.index == 3
 
-    # The milestone completes when the selected Verre target actually enters hand.
+    # The search milestone advances progress when Verre enters hand, without reward.
     with_verre = [
         card("96228804", location="Hand"),
         card("34041788", location="Hand"),
@@ -179,18 +179,18 @@ def test_empire_rewards_verre_only_when_verre_enters_hand():
         with_verre,
         with_empire,
     )
-    assert reward == pytest.approx(COMBO_STEP_REWARD)
-    assert events["combo_steps_completed"] == 1
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
     assert tracker.index == 4
 
-    # Verre is now the next expected player-facing action.
+    # Verre is now the next expected player-facing action, and earns reward.
     reward, events = tracker.observe(
         action("22623509", "Activate", effect_id=2),
         with_verre,
         with_verre,
     )
-    assert reward == 0.0
-    assert events["combo_steps_completed"] == 0
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
     assert tracker.index == 5
 
 
@@ -432,7 +432,46 @@ def test_full_combo_rewards_each_milestone_once():
         )
         total += step_reward
 
-    assert total == pytest.approx(
-        len(MAGISTUS_FAIRY_TAILS_COMBO) * COMBO_STEP_REWARD
+    expected_rewardable_actions = sum(
+        step.act_name != "AddToHand" for step in MAGISTUS_FAIRY_TAILS_COMBO
     )
+    assert total == pytest.approx(expected_rewardable_actions * COMBO_STEP_REWARD)
     assert tracker.index == 0
+
+
+
+def test_search_milestones_are_reward_neutral_but_open_board_actions_are_rewarded():
+    tracker = ComboRewardTracker()
+    hand_before = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Deck"),
+    ]
+
+    reward, _ = tracker.observe(
+        action("96228804", "Activate", effect_id=2),
+        hand_before,
+        hand_before,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+
+    hand_after = [
+        card("96228804", location="Hand"),
+        card("34041788", location="Hand"),
+    ]
+    reward, events = tracker.observe(
+        action("34041788", None, msg_name="SELECT_CARD"),
+        hand_after,
+        hand_before,
+    )
+    assert reward == 0.0
+    assert events["combo_steps_completed"] == 0
+    assert tracker.index == 2
+
+    reward, events = tracker.observe(
+        action("34041788", "Activate", effect_id=1),
+        hand_after,
+        hand_after,
+    )
+    assert reward == pytest.approx(COMBO_STEP_REWARD)
+    assert events["combo_steps_completed"] == 1
+    assert tracker.index == 3
