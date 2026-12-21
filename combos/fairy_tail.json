@@ -1,0 +1,98 @@
+{
+  "name": "fairy_tail",
+  "steps": [
+    {
+      "act": "Activate",
+      "card": "96228804",
+      "effect_id": 2
+    },
+    {
+      "act": "Activate",
+      "card": "34041788"
+    },
+    {
+      "act": "Activate",
+      "card": "22623509"
+    },
+    {
+      "act": "SpSummon",
+      "card": "34755994"
+    },
+    {
+      "act": "SpSummon",
+      "card": "20714553"
+    },
+    {
+      "act": "Activate",
+      "card": "34755994"
+    },
+    {
+      "act": "Activate",
+      "card": "42544773"
+    },
+    {
+      "act": "Activate",
+      "card": "73664385"
+    },
+    {
+      "act": "Activate",
+      "card": "64756282"
+    },
+    {
+      "act": "Activate",
+      "card": "36099130"
+    },
+    {
+      "act": "Activate",
+      "card": "42544773"
+    },
+    {
+      "act": "SpSummon",
+      "card": "66532962"
+    },
+    {
+      "act": "SpSummon",
+      "card": "27548199"
+    },
+    {
+      "act": "Activate",
+      "card": "37260677"
+    },
+    {
+      "act": "SpSummon",
+      "card": "66532962"
+    },
+    {
+      "act": "SpSummon",
+      "card": "27632520"
+    },
+    {
+      "act": "Activate",
+      "card": "27632520"
+    },
+    {
+      "act": "Activate",
+      "card": "19144622"
+    },
+    {
+      "act": "Activate",
+      "card": "56725612"
+    },
+    {
+      "act": "Activate",
+      "card": "82119326"
+    },
+    {
+      "act": "Summon",
+      "card": "86937530"
+    },
+    {
+      "act": "Activate",
+      "card": "82119326"
+    },
+    {
+      "act": "SpSummon",
+      "card": "65301952"
+    }
+  ]
+}
