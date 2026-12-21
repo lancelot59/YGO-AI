@@ -281,7 +281,7 @@ class PPOTrainer:
                         alternate_logits[0], dim=-1
                     ).cpu().numpy()
 
-                print("\\n=== VERRE DECISION DEBUG ===")
+                print("\n=== VERRE DECISION DEBUG ===")
                 print("Tracker next step:", combo_tracker.next_step)
                 print(
                     "Progress vector active index:",
@@ -297,7 +297,7 @@ class PPOTrainer:
                         f"prob={probabilities[i]:.4f} "
                         f"prob_at_step_0={alternate_probabilities[i]:.4f}"
                     )
-                print("=== END DEBUG ===\\n")
+                print("=== END DEBUG ===\n")
 
             action, log_prob, value = self.model.act(
                 state,
