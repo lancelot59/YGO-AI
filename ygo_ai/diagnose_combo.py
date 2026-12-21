@@ -238,14 +238,14 @@ def diagnose(
             # the duel, which tells us nothing about the target-step policy.
             forced_step = None
             forced_index = None
-            if not tracker.armed:
+            if target_step > 0 and not tracker.armed:
                 first = FAIRY_TAIL_COMBO[0]
                 for index, candidate in enumerate(decoded_actions):
                     if (
                         getattr(candidate, "msg_name", None) == "SELECT_IDLECMD"
                         and getattr(candidate, "act_name", None) == first["act"]
                         and str(getattr(candidate, "card_id", None)) == first["card"]
-                        and int(getattr(candidate, "effect_id", -1)) == first.get("effect_id", -1)
+                        and int(getattr(candidate, "effect_id", None) if getattr(candidate, "effect_id", None) is not None else -1) == first.get("effect_id", -1)
                     ):
                         forced_step, forced_index = 0, index
                         break
@@ -258,7 +258,7 @@ def diagnose(
                         and str(getattr(candidate, "card_id", None)) == expected["card"]
                         and (
                             "effect_id" not in expected
-                            or int(getattr(candidate, "effect_id", -1)) == expected["effect_id"]
+                            or int(getattr(candidate, "effect_id", None) if getattr(candidate, "effect_id", None) is not None else -1) == expected["effect_id"]
                         )
                     ):
                         forced_step, forced_index = tracker.next_step, index
