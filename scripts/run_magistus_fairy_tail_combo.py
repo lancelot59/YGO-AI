@@ -164,6 +164,7 @@ def resolve_prompts(
     option_index=0,
     max_prompts=60,
     step_number=None,
+    place_choices=(),
     log,
     step_description,
     recorder=None,
@@ -191,7 +192,7 @@ def resolve_prompts(
         preferred_unselect = list(prefer_unselect)
         remaining_unselect = Counter(preferred_unselect)
     total_reward = 0.0
-    step20_place_prompts = 0
+    place_choice_index = 0
 
     for prompt_number in range(max_prompts):
         actions = get_actions(env)
@@ -205,31 +206,22 @@ def resolve_prompts(
 
         # Zone or battle-position choice.
         if "SELECT_PLACE" in messages or "SELECT_POSITION" in messages:
-            if "SELECT_PLACE" in messages and step_number == 20:
-                step20_place_prompts += 1
-
-                if step20_place_prompts == 1:
-                    # The first SELECT_PLACE in Step 20 is Savage Dragon's
-                    # summon location. Place 6 is the Extra Monster Zone used
-                    # by Endymion's Link Summon in the recorded run.
-                    idx = next(
-                        (
-                            i
-                            for i, action in enumerate(actions)
-                            if action.place == 6
-                        ),
-                        None,
+            if "SELECT_PLACE" in messages and place_choice_index < len(place_choices):
+                wanted_place = int(place_choices[place_choice_index])
+                idx = next(
+                    (
+                        i
+                        for i, action in enumerate(actions)
+                        if action.place == wanted_place
+                    ),
+                    None,
+                )
+                if idx is None:
+                    raise RuntimeError(
+                        f"Requested SELECT_PLACE value {wanted_place} is unavailable.\n"
+                        f"Actions:\n{format_actions(env)}"
                     )
-                    if idx is None:
-                        raise RuntimeError(
-                            "Could not find the Extra Monster Zone placement "
-                            "for Savage Dragon (expected place=6).\n"
-                            f"Actions:\n{format_actions(env)}"
-                        )
-                else:
-                    # Later SELECT_PLACE prompts in Step 20 belong to Savage
-                    # Dragon's equip effect, so keep the normal default choice.
-                    idx = 0
+                place_choice_index += 1
             else:
                 idx = 0
 
@@ -410,6 +402,7 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
         activate=step.get("activate", ()),
         option_index=step.get("option_index", 0),
         step_number=step["step"],
+        place_choices=step.get("place_choices", ()),
         log=log,
         step_description=description,
         recorder=recorder,
