@@ -96,22 +96,25 @@ PYTHON          ?= python3
 YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
 
 RUNS_DIR        := $(CURDIR)/runs
-STAGE1_DIR      := $(RUNS_DIR)/stage2_witchcrafter
+STAGE1_DIR      := $(RUNS_DIR)/custom_hand
+CUSTOM_STAGE_DIR ?= $(RUNS_DIR)/custom_hand
+CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
+CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
-TRAIN_GAMES      ?= 3605
+TRAIN_GAMES      ?= 2500
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
 CHECKPOINT_EVERY ?= 100
 # "Magistus Fairy Tail"
-DECK             ?= "Magistus Fairy Tail"
+DECK             ?= "magistus fairy tail"
 
 # Evaluation
 EVAL_GAMES       ?= 200
 EVAL_SEED        ?= 30000
 
-STAGE_CHECKPOINT ?= $(STAGE1_DIR)/checkpoint_03600.pt
+STAGE_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
 
 # ===== AI training =====
 .PHONY: training evaluation
@@ -140,6 +143,7 @@ training:
 			--seed-start $(TRAIN_SEED) \
 			--output-dir "$(STAGE1_DIR)"; \
 	fi
+
 
 # ===== AI evaluation =====
 eval:
@@ -180,8 +184,8 @@ eval-random:
 
 
 # ===== Individual evaluation traces =====
-EVAL_TRACE_GAMES ?= 10
-EVAL_TRACE_SEED ?= 30000
+EVAL_TRACE_GAMES ?= 1
+EVAL_TRACE_SEED ?= 30006
 EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
 
 # ===== Individual evaluation games with traces =====
@@ -230,8 +234,13 @@ eval-full:
 		--deterministic \
 		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
-EVAL_TRACE_INPUT ?= 30071
+EVAL_TRACE_INPUT ?= 30006
 format-script:
-	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces/game_$(EVAL_TRACE_INPUT).json
+	python3 scripts/format_trace.py runs/custom_hand/eval_traces/game_$(EVAL_TRACE_INPUT).json
 format-script-all:
-	python3 scripts/format_trace.py runs/stage2_witchcrafter/eval_traces
+	python3 scripts/format_trace.py runs/custom_hand/eval_traces
+
+zip:
+	zip data.zip runs/custom_hand/training_log.json combo.txt runs/* runs/custom_hand/eval_traces/* runs/custom_hand/eval_traces/game_30005.json
+
+run: training eval-traces format-script zip
