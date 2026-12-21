@@ -112,6 +112,11 @@ def _stack_observations(
             dtype=torch.bool,
             device=device,
         ),
+        "combo_progress": torch.as_tensor(
+            np.stack([o.combo_progress for o in observations]),
+            dtype=torch.float32,
+            device=device,
+        ),
     }
 
 
@@ -183,6 +188,7 @@ class PPOTrainer:
                 "action_shape": self.model.action_shape,
                 "state_hidden": self.model.state_hidden,
                 "state_size": self.model.state_size,
+                "combo_progress_size": self.model.combo_progress_size,
             },
         }
 
@@ -247,7 +253,9 @@ class PPOTrainer:
         self.model.eval()
 
         while decisions < self.config.max_decisions:
-            state = PolicyObservation.from_raw(observation)
+            state = PolicyObservation.from_raw(
+                observation, combo_progress=combo_tracker.progress_vector()
+            )
 
             action, log_prob, value = self.model.act(
                 state,
@@ -337,6 +345,7 @@ class PPOTrainer:
             "combo_steps_completed": combo_tracker.steps_completed,
             "combo_wrong_actions": combo_tracker.wrong_actions,
             "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
+            "combo_broken_attempts": combo_tracker.broken_attempts,
             "combo_reward": combo_reward_total,
         }
 
@@ -598,6 +607,7 @@ class PPOTrainer:
                         "combo_steps_completed",
                         "combo_wrong_actions",
                         "combo_out_of_order_actions",
+                        "combo_broken_attempts",
                         "combo_reward",
                     )
                 }
