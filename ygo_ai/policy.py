@@ -10,7 +10,7 @@ import torch
 from torch import nn
 from torch.distributions import Categorical
 
-from .combo_rewards import FAIRY_TAIL_COMBO
+from .combos import FAIRY_TAIL_SPEC
 
 
 @dataclass
@@ -28,6 +28,7 @@ class PolicyObservation:
         observation: Mapping[str, np.ndarray],
         env_index: int = 0,
         combo_progress: np.ndarray | None = None,
+        combo_progress_size: int | None = None,
     ):
         required = ("cards_", "global_", "h_actions_", "actions_")
         missing = [key for key in required if key not in observation]
@@ -73,7 +74,10 @@ class PolicyObservation:
             combo_progress=(
                 np.asarray(combo_progress, dtype=np.float32).copy()
                 if combo_progress is not None
-                else np.zeros(len(FAIRY_TAIL_COMBO) + 1, dtype=np.float32)
+                else np.zeros(
+                    combo_progress_size or FAIRY_TAIL_SPEC.progress_size,
+                    dtype=np.float32,
+                )
             ),
         )
 
@@ -100,7 +104,7 @@ class ActionScoringPolicy(nn.Module):
         action_shape: tuple[int, int] = (99, 12),
         state_hidden: int = 128,
         state_size: int = 256,
-        combo_progress_size: int = len(FAIRY_TAIL_COMBO) + 1,
+        combo_progress_size: int = FAIRY_TAIL_SPEC.progress_size,
     ) -> None:
         super().__init__()
         self.card_shape = tuple(card_shape)
