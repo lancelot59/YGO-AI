@@ -36,6 +36,15 @@ The defaults use the full `magistus fairy tail` deck and the five-card opening
 hand from the known scripted run. Override `COMBO_DECK` and
 `COMBO_OPENING_HAND` to collect demonstrations under a different setup.
 
+Evaluate the cloned policy against the configured opponent:
+
+```bash
+make combo-evaluate
+```
+
+The report includes average combo steps, full-combo completion rate, wrong
+actions, and out-of-order actions, in addition to duel outcomes.
+
 Optional PPO fine-tuning:
 
 ```bash
