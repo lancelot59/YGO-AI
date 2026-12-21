@@ -74,6 +74,7 @@ def test_demonstration_recorder_rejects_illegal_label():
         "h_actions_": np.zeros((1, 300, 14), dtype=np.uint8),
         "actions_": np.zeros((1, 99, 12), dtype=np.uint8),
     }
+    observation["actions_"][0, 1, 0] = 1
     recorder = DemonstrationRecorder("tiny_test_combo", combo_progress_size=3)
     try:
         recorder.record(observation, action_index=0, step_index=0, seed=1)
