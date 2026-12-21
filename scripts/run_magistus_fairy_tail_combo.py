@@ -14,7 +14,7 @@ import numpy as np
 from ygoenv import GameMode, YGOEnv
 from ygoenv.decoding import decode_all_batch
 from ygo_ai.behavior_cloning import DemonstrationRecorder
-from ygo_ai.combos import FAIRY_TAIL_SPEC
+from ygo_ai.combos import ComboSpec
 
 
 # ---------------------------------------------------------------------------
@@ -33,233 +33,10 @@ OPENING_HAND = [
     "94145021",  # Droll & Lock Bird
 ]
 
-# Card IDs
-REGULUS = "96228804"
-LUNA = "86937530"
-TALENT = "25311006"
-CALLED_BY = "24224830"
-DROLL = "94145021"
-
-EMPIRE = "34041788"
-VERRE = "22623509"
-LACRIMA = "73664385"
-
-ARTEMIS = "34755994"
-ENDYMION = "20714553"
-SPENTA = "42544773"
-CROWLEY = "875572"
-
-ZOROA_VERETHRAGNA = "37260677"
-GENNI = "64756282"
-ZOROA_FLAME = "36099130"
-
-CHOROZO = "66532962"
-SAVAGE = "27548199"
-WICCAT = "27632520"
-
-MATCHGIRU = "19144622"
-TAILS = "82119326"
-BALL = "56725612"
-SNOW = "55623480"
-TELLER = "4026187"
-ALCHEMIC = "65301952"
-
-SUPER_POLY = "48130397"
+# The selected ComboSpec is loaded in main(); this global is populated before execution.
+COMBO = []
 
 
-# ---------------------------------------------------------------------------
-# Combo plan
-#
-# These are the explicit actions taken from SELECT_IDLECMD.
-# Trigger effects and their target selections are handled by the resolver.
-#
-# "prefer" is the card-selection priority for prompts caused by that action.
-# "activate" is the chain/effect activation priority during its resolution.
-# ---------------------------------------------------------------------------
-
-COMBO = [
-    {
-        "step": 1,
-        "description": "Activate Regulus in hand",
-        "act": "Activate",
-        "card": REGULUS,
-        "effect_id": 2,
-        "prefer": [LUNA],
-        "activate": [REGULUS],
-    },
-    {
-        "step": 3,
-        "description": "Activate Empire of Endymion",
-        "act": "Activate",
-        "card": EMPIRE,
-        "prefer": [VERRE],
-        "activate": [VERRE],
-    },
-    {
-        "step": 4,
-        "description": "Activate Verre to Special Summon itself",
-        "act": "Activate",
-        "card": VERRE,
-        "prefer": [LACRIMA],
-        "activate": [VERRE],
-    },
-    {
-        "step": 6,
-        "description": "Link Summon Artemis",
-        "act": "SpSummon",
-        "card": ARTEMIS,
-        "prefer": [REGULUS],
-    },
-    {
-        "step": 7,
-        "description": "Link Summon Endymion",
-        "act": "SpSummon",
-        "card": ENDYMION,
-        "prefer": [VERRE, ARTEMIS],
-        "activate": [ENDYMION],
-    },
-    {
-        "step": 9,
-        "description": "Activate Artemis",
-        "act": "Activate",
-        "card": ARTEMIS,
-        "prefer": [SPENTA],
-    },
-    {
-        "step": 10,
-        "description": "Activate Spenta",
-        "act": "Activate",
-        "card": SPENTA,
-        # SELECT_CARD: Crowley for Spenta, then Zoroa as the Fusion Monster.
-        "prefer": [CROWLEY, ZOROA_VERETHRAGNA],
-        # SELECT_UNSELECT_CARD: Fusion Materials, tracked independently.
-        "prefer_unselect": [CROWLEY, ENDYMION],
-        "activate": [CROWLEY],
-    },
-    {
-        "step": 14,
-        "description": "Activate Verre Magic - Lacrima of Light",
-        "act": "Activate",
-        "card": LACRIMA,
-        "prefer": [GENNI],
-    },
-    {
-        "step": 15,
-        "description": "Activate Genni",
-        "act": "Activate",
-        "card": GENNI,
-        "prefer": [LACRIMA, ZOROA_FLAME],
-        "option_index": 1,
-        "activate": [ZOROA_FLAME],
-    },
-    {
-        "step": 16,
-        "description": "Activate Zoroa, the Magistus of Flame",
-        "act": "Activate",
-        "card": ZOROA_FLAME,
-        "prefer": [ZOROA_FLAME, ARTEMIS, REGULUS],
-        "activate": [ZOROA_FLAME],
-    },
-    {
-        "step": 18,
-        "description": "Activate Spenta again",
-        "act": "Activate",
-        "card": SPENTA,
-        "prefer": [REGULUS, ENDYMION],
-    },
-    {
-        "step": 19,
-        "description": "Synchro Summon first Magistus Chorozo",
-        "act": "SpSummon",
-        "card": CHOROZO,
-        "prefer": [ENDYMION, ARTEMIS],
-    },
-    {
-        "step": 20,
-        "description": "Synchro Summon Borreload Savage Dragon",
-        "act": "SpSummon",
-        "card": SAVAGE,
-        "prefer": [ZOROA_FLAME, REGULUS, ENDYMION],
-        "activate": [SAVAGE],
-    },
-    {
-        "step": 13,
-        "description": "Activate Zoroa, the Magistus Verethragna",
-        "act": "Activate",
-        "card": ZOROA_VERETHRAGNA,
-        "prefer": [ARTEMIS],
-    },
-    {
-        "step": 22,
-        "description": "Synchro Summon second Magistus Chorozo",
-        "act": "SpSummon",
-        "card": CHOROZO,
-        "prefer": [ENDYMION, ARTEMIS],
-    },
-    {
-        "step": 23,
-        "description": "Xyz Summon Wiccat",
-        "act": "SpSummon",
-        "card": WICCAT,
-        "prefer": [CHOROZO, CHOROZO],
-    },
-    {
-        "step": 24,
-        "description": "Activate Wiccat",
-        "act": "Activate",
-        "card": WICCAT,
-        "prefer": [CHOROZO, CHOROZO, MATCHGIRU, TAILS],
-    },
-    {
-        "step": 25,
-        "description": "Activate Matchgiru",
-        "act": "Activate",
-        "card": MATCHGIRU,
-        "prefer": [BALL],
-        "activate": [MATCHGIRU],
-    },
-    {
-        "step": 27,
-        "description": "Activate Fairy Tail Ball",
-        "act": "Activate",
-        "card": BALL,
-        "prefer": [LUNA],
-        "activate": [BALL],
-    },
-    {
-        "step": 29,
-        "description": "Activate Tails of the Fairy Tails",
-        "act": "Activate",
-        "card": TAILS,
-        "prefer": [WICCAT, LUNA, LUNA],
-        "activate": [TAILS, LUNA],
-    },
-    {
-        "step": 32,
-        "description": "Normal Summon Luna",
-        "act": "Summon",
-        "card": LUNA,
-        "prefer": [SNOW],
-        "activate": [LUNA],
-    },
-    {
-        "step": 34,
-        "description": "Activate Tails to Fusion Summon Teller of the Fairy Tails",
-        "act": "Activate",
-        "card": TAILS,
-        "prefer": [WICCAT, SNOW],
-    },
-    {
-        "step": 35,
-        "description": "Xyz Summon Alchemic Magician",
-        "act": "SpSummon",
-        "card": ALCHEMIC,
-        "prefer": [LUNA, LUNA, MATCHGIRU],
-    }
-]
-
-
-# ---------------------------------------------------------------------------
 # Environment helpers
 # ---------------------------------------------------------------------------
 
@@ -661,6 +438,11 @@ def snapshot(env):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--deck", default=DECK)
+    parser.add_argument(
+        "--combo-spec",
+        default="combos/fairy_tail.json",
+        help="JSON combo plan, including action milestones and prompt resolver preferences.",
+    )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--num-seeds", type=int, default=1)
     parser.add_argument("--output", default="magistus_combo_attempt.json")
@@ -694,11 +476,11 @@ def main():
                     f"Scripted combo and policy spec disagree at step {index}, field {key!r}"
                 )
 
+    global COMBO
+    combo_spec = ComboSpec.from_file(args.combo_spec)
+    COMBO = [dict(step) for step in combo_spec.steps]
     recorder = (
-        DemonstrationRecorder(
-            FAIRY_TAIL_SPEC.name,
-            FAIRY_TAIL_SPEC.progress_size,
-        )
+        DemonstrationRecorder(combo_spec.name, combo_spec.progress_size)
         if args.record_demonstrations
         else None
     )
@@ -747,7 +529,7 @@ def main():
 
             expected_count = sum(step["step"] <= args.stop_after for step in COMBO)
             result = {
-                "combo": "fairy_tail",
+                "combo": combo_spec.name,
                 "deck": args.deck,
                 "seed": seed,
                 "opening_hand": args.opening_hand,
@@ -792,7 +574,7 @@ def main():
         dataset_path = recorder.save(
             args.record_demonstrations,
             metadata={
-                "combo_spec": FAIRY_TAIL_SPEC.to_dict(),
+                "combo_spec": combo_spec.to_dict(),
                 "deck": args.deck,
                 "opening_hand": args.opening_hand,
                 "seeds": [args.seed + i for i in range(args.num_seeds)],
