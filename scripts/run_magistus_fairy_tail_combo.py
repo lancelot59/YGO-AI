@@ -320,12 +320,22 @@ def find_action(
     return None
 
 
-def take_action(env, index, log, description):
+def take_action(
+    env, index, log, description, *, recorder=None, combo_index=0, seed=0
+):
     actions = get_actions(env)
     if not 0 <= index < len(actions):
         raise RuntimeError(f"Invalid action index {index}")
 
     action = actions[index]
+    if recorder is not None:
+        recorder.record(
+            env._obs,
+            action_index=index,
+            step_index=combo_index,
+            seed=seed,
+        )
+
     log.append({
         "description": description,
         "action": asdict(action) if is_dataclass(action) else str(action),
@@ -378,6 +388,9 @@ def resolve_prompts(
     step_number=None,
     log,
     step_description,
+    recorder=None,
+    combo_index=0,
+    seed=0,
 ):
     """
     Resolve prompts until SELECT_IDLECMD is reached.
@@ -562,6 +575,9 @@ def resolve_prompts(
             idx,
             log,
             f"{step_description} [prompt {prompt_number + 1}]",
+            recorder=recorder,
+            combo_index=combo_index,
+            seed=seed,
         )
 
     raise RuntimeError(
@@ -599,15 +615,15 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
             f"Current legal actions:\n{format_actions(env)}"
         )
 
-    if recorder is not None:
-        recorder.record(
-            env._obs,
-            action_index=idx,
-            step_index=combo_index,
-            seed=seed,
-        )
-
-    reward = take_action(env, idx, log, description)
+    reward = take_action(
+        env,
+        idx,
+        log,
+        description,
+        recorder=recorder,
+        combo_index=combo_index,
+        seed=seed,
+    )
 
     reward += resolve_prompts(
         env,
@@ -618,6 +634,9 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
         step_number=step["step"],
         log=log,
         step_description=description,
+        recorder=recorder,
+        combo_index=combo_index,
+        seed=seed,
     )
 
     print(f"      Reward from this step: {reward:+.3f}")
