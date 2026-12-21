@@ -406,7 +406,7 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
         log=log,
         step_description=description,
         recorder=recorder,
-        combo_index=combo_index,
+        combo_index=combo_index + 1,
         seed=seed,
     )
 
