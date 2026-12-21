@@ -287,7 +287,6 @@ def train_behavior_cloning(
         "format_version": 3,
         "algorithm": "behavior_cloning",
         "model_state_dict": model.state_dict(),
-        "optimizer_state_dict": optimizer.state_dict(),
         "model_shapes": shapes,
         "combo_name": metadata.get("combo_name", "unknown"),
         "combo_spec": metadata.get("combo_spec"),
