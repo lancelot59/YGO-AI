@@ -253,20 +253,6 @@
       ]
     },
     {
-      "step": 34,
-      "description": "Activate Tails to Fusion Summon Teller of the Fairy Tails",
-      "act": "Activate",
-      "card": "82119326",
-      "prefer": [
-        "4026187",
-        "78021082"
-      ],
-      "prefer_unselect": [
-        "55623480",
-        "94145021"
-      ]
-    },
-    {
       "step": 35,
       "description": "Xyz Summon Alchemic Magician",
       "act": "SpSummon",
