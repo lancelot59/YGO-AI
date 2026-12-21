@@ -13,6 +13,7 @@ import numpy as np
 
 from ygoenv import GameMode, YGOEnv
 from ygoenv.decoding import decode_all_batch
+from ygo_ai.behavior_cloning import DemonstrationRecorder
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +574,7 @@ def resolve_prompts(
 # Combo execution
 # ---------------------------------------------------------------------------
 
-def execute_step(env, step, log):
+def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
     description = f"Step {step['step']}: {step['description']}"
     print(f"\n[{description}]")
 
@@ -596,6 +597,14 @@ def execute_step(env, step, log):
         raise RuntimeError(
             f"Requested action is not currently legal:\n{description}\n\n"
             f"Current legal actions:\n{format_actions(env)}"
+        )
+
+    if recorder is not None:
+        recorder.record(
+            env._obs,
+            action_index=idx,
+            step_index=combo_index,
+            seed=seed,
         )
 
     reward = take_action(env, idx, log, description)
@@ -633,6 +642,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--deck", default=DECK)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--num-seeds", type=int, default=1)
     parser.add_argument("--output", default="magistus_combo_attempt.json")
     parser.add_argument(
         "--stop-after",
@@ -640,86 +650,136 @@ def main():
         default=37,
         help="Stop after this combo step (useful for debugging).",
     )
+    parser.add_argument(
+        "--opening-hand",
+        nargs="+",
+        default=OPENING_HAND,
+        help="Cards forced into the opening hand (card names or IDs).",
+    )
+    parser.add_argument(
+        "--record-demonstrations",
+        help="Optional .npz path for supervised policy examples.",
+    )
     args = parser.parse_args()
 
-    env = YGOEnv(
-        mode=GameMode.BOARD_SETUP,
-        deck=args.deck,
-        num_envs=1,
-        seed_mode="full_det",
-        base_seed=args.seed,
-        opening_hand=OPENING_HAND,
-        reward_mode="duel",
-        episode_done_mode="turn",
-        oppo_info=True,
+    if args.num_seeds <= 0:
+        parser.error("--num-seeds must be positive")
+
+    recorder = (
+        DemonstrationRecorder("fairy_tail", len(COMBO) + 1)
+        if args.record_demonstrations
+        else None
     )
+    successful_runs = 0
 
-    log = []
-    total_reward = 0.0
-    completed_steps = []
-
-    try:
-        print("Initial state:")
-        print(format_actions(env))
-
-        for step in COMBO:
-            if step["step"] > args.stop_after:
-                break
-
-            total_reward += execute_step(env, step, log)
-            completed_steps.append(step["step"])
-
-        result = {
-            "deck": args.deck,
-            "seed": args.seed,
-            "opening_hand": OPENING_HAND,
-            "completed_steps": completed_steps,
-            "total_reward": total_reward,
-            "success": len(completed_steps) == len(COMBO),
-            "log": log,
-            "final_state": snapshot(env),
-        }
-
-        output_path = Path(args.output)
-        output_path.write_text(json.dumps(result, indent=2), encoding="utf-8")
-
-        print("\n" + "=" * 70)
-        print("COMBO ATTEMPT FINISHED")
-        print("=" * 70)
-        print(f"Completed steps: {len(completed_steps)}/{len(COMBO)}")
-        print(f"Last completed step: {completed_steps[-1] if completed_steps else 0}")
-        print(f"Total reward: {total_reward:+.3f}")
-        print(f"Output: {output_path.resolve()}")
-
-    except Exception as exc:
-        print("\n" + "=" * 70)
-        print("COMBO EXECUTION FAILED")
-        print("=" * 70)
-        print(exc)
-
-        failure_result = {
-            "deck": args.deck,
-            "seed": args.seed,
-            "opening_hand": OPENING_HAND,
-            "completed_steps": completed_steps,
-            "total_reward": total_reward,
-            "success": False,
-            "error": repr(exc),
-            "log": log,
-            "failure_state": snapshot(env),
-        }
-
-        output_path = Path(args.output)
-        output_path.write_text(
-            json.dumps(failure_result, indent=2),
-            encoding="utf-8",
+    for run_index in range(args.num_seeds):
+        seed = args.seed + run_index
+        env = YGOEnv(
+            mode=GameMode.BOARD_SETUP,
+            deck=args.deck,
+            num_envs=1,
+            seed_mode="full_det",
+            base_seed=seed,
+            opening_hand=args.opening_hand,
+            reward_mode="duel",
+            episode_done_mode="turn",
+            oppo_info=True,
         )
 
-        print(f"\nFailure state saved to: {output_path.resolve()}")
-        sys.exit(1)
+        log = []
+        total_reward = 0.0
+        completed_steps = []
+        run_output = Path(args.output)
+        if args.num_seeds > 1:
+            run_output = run_output.with_name(
+                f"{run_output.stem}_{seed}{run_output.suffix}"
+            )
 
-    finally:
-        env.close()
+        try:
+            print(f"\n{'=' * 70}\nSCRIPTED COMBO DEMONSTRATION seed={seed}\n{'=' * 70}")
+            print("Initial state:")
+            print(format_actions(env))
+
+            for combo_index, step in enumerate(COMBO):
+                if step["step"] > args.stop_after:
+                    break
+                total_reward += execute_step(
+                    env,
+                    step,
+                    log,
+                    recorder=recorder,
+                    combo_index=combo_index,
+                    seed=seed,
+                )
+                completed_steps.append(step["step"])
+
+            expected_count = sum(step["step"] <= args.stop_after for step in COMBO)
+            result = {
+                "combo": "fairy_tail",
+                "deck": args.deck,
+                "seed": seed,
+                "opening_hand": args.opening_hand,
+                "completed_steps": completed_steps,
+                "total_reward": total_reward,
+                "success": len(completed_steps) == expected_count,
+                "log": log,
+                "final_state": snapshot(env),
+            }
+            run_output.parent.mkdir(parents=True, exist_ok=True)
+            run_output.write_text(json.dumps(result, indent=2), encoding="utf-8")
+
+            if not result["success"]:
+                raise RuntimeError("Script stopped before completing the requested combo prefix.")
+
+            successful_runs += 1
+            print(f"\nCompleted {len(completed_steps)}/{len(COMBO)} combo actions.")
+            print(f"Run log: {run_output.resolve()}")
+
+        except Exception as exc:
+            failure_result = {
+                "combo": "fairy_tail",
+                "deck": args.deck,
+                "seed": seed,
+                "opening_hand": args.opening_hand,
+                "completed_steps": completed_steps,
+                "total_reward": total_reward,
+                "success": False,
+                "error": repr(exc),
+                "log": log,
+                "failure_state": snapshot(env),
+            }
+            run_output.parent.mkdir(parents=True, exist_ok=True)
+            run_output.write_text(json.dumps(failure_result, indent=2), encoding="utf-8")
+            print("\nSCRIPTED COMBO FAILED")
+            print(exc)
+            raise
+        finally:
+            env.close()
+
+    if recorder is not None:
+        dataset_path = recorder.save(
+            args.record_demonstrations,
+            metadata={
+                "combo_spec": [
+                    {
+                        key: step[key]
+                        for key in ("act", "card", "effect_id")
+                        if key in step
+                    }
+                    for step in COMBO
+                ],
+                "deck": args.deck,
+                "opening_hand": args.opening_hand,
+                "seeds": [args.seed + i for i in range(args.num_seeds)],
+                "successful_runs": successful_runs,
+            },
+        )
+        print(
+            f"\nSaved {len(recorder.rows)} supervised examples from "
+            f"{successful_runs} runs to {dataset_path.resolve()}"
+        )
+
+
 
 
 if __name__ == "__main__":
