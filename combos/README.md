@@ -17,10 +17,12 @@ Each step contains:
 - `place_choices`: ordered `place` values for `SELECT_PLACE` prompts. Any
   additional placement prompts default to the first legal option.
 
-The collector records **every decision**, including resolver prompts, with the
-exact legal-action index selected by the script. This is important: the policy
-must learn both the open-board combo actions and the target/material/option
-choices needed to resolve them.
+The collector uses the existing deterministic `BOARD_SETUP` execution mode
+and records **every decision**, including resolver prompts, with the exact
+legal-action index selected by the script. This is important: the policy must
+learn both the open-board combo actions and the target/material/option choices
+needed to resolve them. PPO fine-tuning and evaluation still run in
+`PLAY_VS_OPPONENT` mode against the configured bot.
 
 ## Run the pipeline
 
