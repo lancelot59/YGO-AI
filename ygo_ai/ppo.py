@@ -15,10 +15,8 @@ import torch
 from torch import nn
 
 from .policy import ActionScoringPolicy, PolicyObservation
-from .rewards import (
-    terminal_reward,
-    transition_reward,
-)
+from .combo_rewards import FairyTailComboTracker
+from ygoenv.decoding import decode_actions
 
 
 @dataclass
@@ -243,16 +241,8 @@ class PPOTrainer:
         terminal_info: dict[str, Any] = {}
         decisions = 0
 
-        # Keep counts of the shaping events for diagnostics and training logs.
-        reward_events = {
-            "attacks_weaker": 0,
-            "direct_attacks": 0,
-            "attacks_stronger": 0,
-            "zero_atk_attacks": 0,
-            "equal_stat_attacks": 0,
-        }
-
-        shaped_reward_total = 0.0
+        combo_tracker = FairyTailComboTracker()
+        combo_reward_total = 0.0
 
         self.model.eval()
 
@@ -278,32 +268,15 @@ class PPOTrainer:
             decisions += 1
             terminal_info = infos[0] if infos else {}
 
-            # Calculate event-based rewards from the state transition.
-            step_reward, step_events = transition_reward(
-                battle_events=terminal_info.get("battle_events"),
-                battle_event_count=terminal_info.get(
-                    "battle_event_count"
-                ),
-            )
-
+            # The combo tracker only scores open-board idle commands.
+            # Decoding preserves the action indices used by env.step().
+            decoded_actions = decode_actions(state.actions)
+            step_reward = combo_tracker.score(decoded_actions, action)
             rewards[-1] += step_reward
-            shaped_reward_total += step_reward
-
-            for event_name, event_count in step_events.items():
-                reward_events[event_name] += event_count
+            combo_reward_total += step_reward
 
             if bool(terminated[0]) or bool(truncated[0]):
                 done = True
-                winner = _info_int(terminal_info, "winner")
-
-                # Terminal rewards are added to any shaping reward already
-                # assigned to this final decision.
-                if winner == self.ai_player:
-                    rewards[-1] += terminal_reward("win")
-
-                elif winner == 1 - self.ai_player:
-                    rewards[-1] += terminal_reward("loss")
-
                 break
 
         # Bootstrap the value function if the episode hit the decision limit.
@@ -361,8 +334,10 @@ class PPOTrainer:
                 if done
                 else None
             ),
-            "reward_events": reward_events,
-            "shaped_reward": shaped_reward_total,
+            "combo_steps_completed": combo_tracker.steps_completed,
+            "combo_wrong_actions": combo_tracker.wrong_actions,
+            "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
+            "combo_reward": combo_reward_total,
         }
 
         return episode, observation
@@ -617,25 +592,15 @@ class PPOTrainer:
                     for episode in batch_episodes
                 )
 
-                # Aggregate shaping events for this PPO update.
-                event_totals = {
-                    event_name: sum(
-                        episode["reward_events"][event_name]
-                        for episode in batch_episodes
-                    )
-                    for event_name in (
-                        "attacks_weaker",
-                        "direct_attacks",
-                        "attacks_stronger",
-                        "zero_atk_attacks",
-                        "equal_stat_attacks",
+                combo_metrics = {
+                    metric: sum(episode[metric] for episode in batch_episodes)
+                    for metric in (
+                        "combo_steps_completed",
+                        "combo_wrong_actions",
+                        "combo_out_of_order_actions",
+                        "combo_reward",
                     )
                 }
-
-                shaped_reward = sum(
-                    episode["shaped_reward"]
-                    for episode in batch_episodes
-                )
 
                 row = {
                     "update": self.update_count,
@@ -652,8 +617,7 @@ class PPOTrainer:
                             for episode in batch_episodes
                         ])
                     ),
-                    "shaped_reward": shaped_reward,
-                    **event_totals,
+                    **combo_metrics,
                     **metrics,
                 }
 
