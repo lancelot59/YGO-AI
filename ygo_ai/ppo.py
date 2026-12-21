@@ -179,7 +179,7 @@ class PPOTrainer:
         path = self.output_dir / name
 
         payload = {
-            "format_version": 2,
+            "format_version": 3,
             "algorithm": "PPO",
             "combo_name": self.combo_spec.name,
             "combo_spec": self.combo_spec.to_dict(),
@@ -224,6 +224,16 @@ class PPOTrainer:
                 f"checkpoint combo is {checkpoint_combo!r}, but trainer is configured "
                 f"for {self.combo_spec.name!r}"
             )
+        checkpoint_spec_data = payload.get("combo_spec")
+        if checkpoint_spec_data:
+            checkpoint_spec = ComboSpec.from_dict(checkpoint_spec_data)
+            def milestones(spec):
+                return tuple(
+                    (step.get("act"), str(step.get("card")), step.get("effect_id"))
+                    for step in spec.steps
+                )
+            if milestones(checkpoint_spec) != milestones(self.combo_spec):
+                raise ValueError("checkpoint combo action sequence does not match trainer combo spec")
         self.model.load_state_dict(payload["model_state_dict"])
 
         if load_optimizer and "optimizer_state_dict" in payload:
