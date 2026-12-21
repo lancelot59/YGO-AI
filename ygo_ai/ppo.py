@@ -250,6 +250,14 @@ class PPOTrainer:
         combo_tracker = FairyTailComboTracker()
         combo_reward_total = 0.0
 
+        # Count the exact decision where Artemis and Endymion are both legal
+        # while the tracker expects Artemis (step 3).
+        step3_both_legal = 0
+        step3_artemis_selected = 0
+        step3_endymion_selected = 0
+        step3_other_selected = 0
+        step3_reward_total = 0.0
+
         self.model.eval()
 
         while decisions < self.config.max_decisions:
@@ -310,6 +318,37 @@ class PPOTrainer:
             values.append(value)
             rewards.append(0.0)
 
+            # Decode once so diagnostics and the tracker use the exact
+            # action ordering passed to env.step().
+            decoded_actions = decode_actions(state.actions)
+
+            # Record the Artemis-vs-Endymion decision before tracker.score()
+            # advances combo progress.
+            at_artemis_decision = (
+                combo_tracker.armed
+                and combo_tracker.next_step == 3
+            )
+            artemis_legal = any(
+                getattr(candidate, "msg_name", None) == "SELECT_IDLECMD"
+                and getattr(candidate, "act_name", None) == "SpSummon"
+                and str(getattr(candidate, "card_id", None)) == "34755994"
+                for candidate in decoded_actions
+            )
+            endymion_legal = any(
+                getattr(candidate, "msg_name", None) == "SELECT_IDLECMD"
+                and getattr(candidate, "act_name", None) == "SpSummon"
+                and str(getattr(candidate, "card_id", None)) == "20714553"
+                for candidate in decoded_actions
+            )
+            count_step3_decision = (
+                at_artemis_decision and artemis_legal and endymion_legal
+            )
+            selected_candidate = (
+                decoded_actions[action]
+                if 0 <= action < len(decoded_actions)
+                else None
+            )
+
             # Take the action and receive the next observation.
             observation, _, terminated, truncated, infos = env.step(
                 np.asarray([action], dtype=np.int32)
@@ -319,11 +358,30 @@ class PPOTrainer:
             terminal_info = infos[0] if infos else {}
 
             # The combo tracker only scores open-board idle commands.
-            # Decoding preserves the action indices used by env.step().
-            decoded_actions = decode_actions(state.actions)
             step_reward = combo_tracker.score(decoded_actions, action)
             rewards[-1] += step_reward
             combo_reward_total += step_reward
+
+            if count_step3_decision:
+                step3_both_legal += 1
+                step3_reward_total += step_reward
+
+                selected_card = (
+                    str(getattr(selected_candidate, "card_id", None))
+                    if selected_candidate is not None
+                    else None
+                )
+                selected_act = (
+                    getattr(selected_candidate, "act_name", None)
+                    if selected_candidate is not None
+                    else None
+                )
+                if selected_card == "34755994" and selected_act == "SpSummon":
+                    step3_artemis_selected += 1
+                elif selected_card == "20714553" and selected_act == "SpSummon":
+                    step3_endymion_selected += 1
+                else:
+                    step3_other_selected += 1
 
             if bool(terminated[0]) or bool(truncated[0]):
                 done = True
@@ -389,6 +447,11 @@ class PPOTrainer:
             "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
             "combo_broken_attempts": combo_tracker.broken_attempts,
             "combo_reward": combo_reward_total,
+            "step3_both_legal": step3_both_legal,
+            "step3_artemis_selected": step3_artemis_selected,
+            "step3_endymion_selected": step3_endymion_selected,
+            "step3_other_selected": step3_other_selected,
+            "step3_reward_total": step3_reward_total,
         }
 
         return episode, observation
@@ -651,6 +714,11 @@ class PPOTrainer:
                         "combo_out_of_order_actions",
                         "combo_broken_attempts",
                         "combo_reward",
+                        "step3_both_legal",
+                        "step3_artemis_selected",
+                        "step3_endymion_selected",
+                        "step3_other_selected",
+                        "step3_reward_total",
                     )
                 }
 
