@@ -247,6 +247,27 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         "incomplete": outcomes["incomplete"],
         "win_rate": outcomes["win"] / resolved if resolved else None,
         "average_decisions": float(np.mean(decisions)) if decisions else 0.0,
+        "combo_steps_completed_total": sum(
+            record["combo_steps_completed"] for record in records
+        ),
+        "average_combo_steps_completed": float(np.mean([
+            record["combo_steps_completed"] for record in records
+        ])) if records else 0.0,
+        "full_combo_completions": sum(
+            record["combo_steps_completed"] == len(combo_spec.steps)
+            for record in records
+        ),
+        "combo_completion_rate": (
+            sum(record["combo_steps_completed"] == len(combo_spec.steps) for record in records)
+            / len(records)
+            if records else 0.0
+        ),
+        "combo_wrong_actions_total": sum(
+            record["combo_wrong_actions"] for record in records
+        ),
+        "combo_out_of_order_actions_total": sum(
+            record["combo_out_of_order_actions"] for record in records
+        ),
         "deterministic": deterministic,
         "games": records,
     }
