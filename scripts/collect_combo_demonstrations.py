@@ -463,6 +463,9 @@ def main():
     global COMBO
     combo_spec = ComboSpec.from_file(args.combo_spec)
     COMBO = [dict(step) for step in combo_spec.steps]
+    for index, step in enumerate(COMBO):
+        step.setdefault("step", index + 1)
+        step.setdefault("description", f"{combo_spec.name} action {index + 1}")
     recorder = (
         DemonstrationRecorder(combo_spec.name, combo_spec.progress_size)
         if args.record_demonstrations
