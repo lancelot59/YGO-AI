@@ -348,6 +348,16 @@ combo-evaluate:
 # Stage 3: optional PPO fine-tuning from the cloned policy. Optimizer state is
 # intentionally reset because behavioural cloning uses a different objective.
 combo-finetune:
+	@mkdir -p "$(COMBO_PPO_DIR)"
+	@resume_checkpoint="$(COMBO_BC_CHECKPOINT)"; \
+	weights_only="--resume-weights-only"; \
+	if [ -f "$(COMBO_PPO_DIR)/latest.pt" ]; then \
+		echo "Resuming existing PPO fine-tuning checkpoint"; \
+		resume_checkpoint="$(COMBO_PPO_DIR)/latest.pt"; \
+		weights_only=""; \
+	else \
+		echo "Starting PPO fine-tuning from behavioural-cloning weights"; \
+	fi; \
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
 		--deck "$(COMBO_DECK)" \
 		--opponent-deck $(OPPONENT) \
@@ -357,5 +367,4 @@ combo-finetune:
 		--output-dir "$(COMBO_PPO_DIR)" \
 		--opening-hand $(COMBO_OPENING_HAND) \
 		--combo-spec "$(COMBO_SPEC)" \
-		--resume "$(COMBO_BC_CHECKPOINT)" \
-		--resume-weights-only
+		--resume "$resume_checkpoint" $weights_only
