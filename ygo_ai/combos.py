@@ -30,7 +30,6 @@ FAIRY_TAIL_STEPS = (
     {"act": "Activate", "card": "56725612"},                 # Fairy Tail Ball
     {"act": "Activate", "card": "82119326"},                 # Tails equips to Wiccat
     {"act": "Summon", "card": "86937530"},                   # Luna
-    {"act": "Activate", "card": "82119326"},                 # Tails fusion summon
     {"act": "SpSummon", "card": "65301952"},                 # Alchemic Magician
 )
 
