@@ -49,25 +49,21 @@ class ComboStep:
     required_graveyard: tuple[str, ...] = ()
     required_overlay: tuple[str, ...] = ()
     required_hand: tuple[str, ...] = ()
-    reward_immediately: bool = False
 
 
 MAGISTUS_FAIRY_TAILS_COMBO = (
-    # Give the opening three separate learning signals:
-    # 1) activate Regulus, 2) confirm Empire entered our hand, 3) activate Empire.
-    ComboStep("96228804", "Activate", 2, reward_immediately=True),  # Regulus
+    # Only player-facing actions selected from SELECT_IDLECMD earn rewards.
+    ComboStep("96228804", "Activate", 2),  # Regulus
     ComboStep(
         "34041788",
         "AddToHand",
         required_hand=("34041788",),
-        reward_immediately=True,
     ),                                                            # Empire added
-    ComboStep("34041788", "Activate", 1, reward_immediately=True), # Empire
+    ComboStep("34041788", "Activate", 1), # Empire
     ComboStep(
         "22623509",
         "AddToHand",
         required_hand=("22623509",),
-        reward_immediately=True,
     ),                                                            # Verre searched by Empire
     ComboStep("22623509", "Activate", 2),                         # Verre
     ComboStep("34755994", "SpSummon", required_field=("34755994",)),
@@ -418,10 +414,7 @@ class ComboRewardTracker:
         if self.pending_final:
             final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
             if self._step_complete(final_step, cards_after):
-                reward += COMBO_STEP_REWARD
-                emitted["combo_steps_completed"] += 1
                 emitted["combo_completions"] += 1
-                self.events["combo_steps_completed"] += 1
                 self.events["combo_completions"] += 1
                 self.reset()
             elif self._on_field(cards_after, ALCHEMIC_MAGICIAN):
@@ -435,32 +428,25 @@ class ComboRewardTracker:
 
         expected = MAGISTUS_FAIRY_TAILS_COMBO[self.index]
         if self._matches(action, expected):
-            if expected.reward_immediately:
-                reward += COMBO_STEP_REWARD
-                emitted["combo_steps_completed"] += 1
-                self.events["combo_steps_completed"] += 1
+            # This expected action was selected from the open-board menu.
+            # Intermediate prompts and state transitions never reach this branch.
+            reward += COMBO_STEP_REWARD
+            emitted["combo_steps_completed"] += 1
+            self.events["combo_steps_completed"] += 1
 
             if self.index > 0:
                 previous = MAGISTUS_FAIRY_TAILS_COMBO[self.index - 1]
-                if not previous.reward_immediately:
-                    if self._step_complete(previous, cards_after):
-                        reward += COMBO_STEP_REWARD
-                        emitted["combo_steps_completed"] += 1
-                        self.events["combo_steps_completed"] += 1
-                    elif previous.required_field:
-                        reset_attempt()
-                        if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
-                            self.index = 1
-                        return reward, emitted
+                if previous.required_field and not self._step_complete(previous, cards_after):
+                    reset_attempt()
+                    if self._matches(action, MAGISTUS_FAIRY_TAILS_COMBO[0]):
+                        self.index = 1
+                    return reward, emitted
 
             self.index += 1
             if self.index == len(MAGISTUS_FAIRY_TAILS_COMBO):
                 final_step = MAGISTUS_FAIRY_TAILS_COMBO[-1]
                 if self._step_complete(final_step, cards_after):
-                    reward += COMBO_STEP_REWARD
-                    emitted["combo_steps_completed"] += 1
                     emitted["combo_completions"] += 1
-                    self.events["combo_steps_completed"] += 1
                     self.events["combo_completions"] += 1
                     self.reset()
                 else:
