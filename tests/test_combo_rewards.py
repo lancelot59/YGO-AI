@@ -44,7 +44,7 @@ def test_tracker_rewards_only_exact_next_action_and_does_not_advance_on_error():
 def test_later_combo_action_is_penalized_as_out_of_order():
     tracker = FairyTailComboTracker()
     assert tracker.score([action("Activate", "96228804", effect=2)], 0) == COMBO_REWARD
-    assert tracker.score([action("SpSummon", "34755994")], 0) == WRONG_ACTION_PENALTY
+    assert tracker.score([action("SpSummon", "34755994"), action("Activate", "34041788")], 0) == WRONG_ACTION_PENALTY
     assert tracker.out_of_order_actions == 1
     assert tracker.next_step == 1
 
