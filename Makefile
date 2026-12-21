@@ -100,7 +100,7 @@ CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
 
 # Training
-TRAIN_GAMES      ?= 1000
+TRAIN_GAMES      ?= 1500
 OPPONENT         ?= Branded
 TRAIN_SEED       ?= 0
 GAMES_PER_UPDATE ?= 10
@@ -213,7 +213,7 @@ eval-random:
 
 
 # ===== Individual evaluation traces =====
-EVAL_TRACE_GAMES ?= 10
+EVAL_TRACE_GAMES ?= 1
 EVAL_TRACE_SEED ?= 30000
 EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
 
