@@ -69,13 +69,11 @@
     },
     {
       "step": 8,
-      "description": "Activate Tails of the Fairy Tails and equip it to Matchgiru",
+      "description": "Activate Tails, equip it to Matchgiru, then add Snow",
       "act": "Activate",
       "card": "82119326",
       "prefer": [
-        "19144622",
-        "82119326",
-        "55623480"
+        "19144622"
       ]
     },
     {
@@ -84,7 +82,7 @@
       "act": "Activate",
       "card": "82119326",
       "prefer": ["78021082"],
-      "prefer_unselect": ["27632520", "55623480"],
+      "prefer_unselect": ["86937530", "27632520"],
       "activate": ["82119326"]
     },
     {
@@ -94,45 +92,6 @@
       "card": "78021082",
       "prefer": ["86937530"],
       "activate": ["78021082"]
-    },
-    {
-      "step": 11,
-      "description": "Xyz Summon Alchemic Magician using two Lunas and Matchgiru",
-      "act": "SpSummon",
-      "card": "65301952",
-      "prefer": ["86937530", "86937530", "19144622"]
-    },
-    {
-      "step": 12,
-      "description": "Enter the End Phase",
-      "phase_id": 512,
-      "card": null
-    },
-    {
-      "step": 13,
-      "description": "Activate Alchemic Magician to Set Super Polymerization",
-      "act": "Activate",
-      "card": "65301952",
-      "prefer": ["48130397"],
-      "activate": ["65301952"]
-    },
-    {
-      "step": 14,
-      "description": "Enter the End Phase",
-      "phase_id": 512,
-      "card": null
-    },
-    {
-      "step": 15,
-      "description": "Activate Alchemic Magician to Set Super Polymerization",
-      "act": "Activate",
-      "card": "65301952",
-      "prefer": [
-        "48130397"
-      ],
-      "activate": [
-        "65301952"
-      ]
     }
   ]
 }
