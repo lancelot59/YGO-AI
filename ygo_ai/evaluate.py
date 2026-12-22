@@ -117,6 +117,11 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
     progress_width = int(payload.get("model_shapes", {}).get("combo_progress_size", 0))
     combo_spec = None
     progress_offset = 0
+    # Combined behaviour-cloning checkpoints retain every demonstration spec.
+    # These trackers are evaluation-only and never enter the policy observation.
+    tracking_specs = [
+        ComboSpec.from_dict(item) for item in payload.get("combo_specs", [])
+    ]
     if progress_width:
         if payload.get("combo_specs"):
             if not combo_name:
@@ -174,7 +179,11 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             count = 0
             info = {}
             trace_steps = [] if trace_dir is not None else None
-            combo_tracker = ComboTracker(combo_spec) if combo_spec else None
+            combo_trackers = {
+                spec.name: ComboTracker(spec) for spec in tracking_specs
+            }
+            if not combo_trackers and combo_spec:
+                combo_trackers[combo_spec.name] = ComboTracker(combo_spec)
             while count < max_decisions:
                 progress = np.zeros(progress_width, dtype=np.float32)
                 if combo_tracker:
@@ -189,9 +198,15 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                     )
                 else:
                     action = model.act(state, device, deterministic=deterministic)[0]
-                if combo_tracker:
+                if combo_trackers:
                     from ygoenv.decoding import decode_actions
-                    combo_tracker.score(decode_actions(state.actions), action)
+                    decoded_legal_actions = decode_actions(state.actions)
+                    for tracker in combo_trackers.values():
+                        tracker.score(
+                            decoded_legal_actions,
+                            action,
+                            require_start_action=True,
+                        )
                 observation, _, terminated, truncated, infos = env.step(
                     np.asarray([action], dtype=np.int32)
                 )
@@ -229,9 +244,17 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                 "decisions": count,
                 "win_reason": _info_int(info, "win_reason") if done else None,
             }
-            if combo_tracker:
-                record["combo_steps_completed"] = combo_tracker.steps_completed
-                record["combo_completed"] = combo_tracker.completed
+            if combo_trackers:
+                record["combos"] = {
+                    name: {
+                        "attempts_started": tracker.attempts_started,
+                        "steps_completed": tracker.steps_completed,
+                        "full_completions": int(tracker.completed),
+                        "completed": tracker.completed,
+                        "broken_attempts": tracker.broken_attempts,
+                    }
+                    for name, tracker in combo_trackers.items()
+                }
             records.append(record)
             if trace_steps is not None:
                 trace_path = Path(trace_dir)
@@ -271,14 +294,32 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         "incomplete": outcomes["incomplete"],
         "win_rate": outcomes["win"] / resolved if resolved else None,
         "average_decisions": float(np.mean(decisions)) if decisions else 0.0,
-        "combo_steps_completed_total": (
-            sum(record["combo_steps_completed"] for record in records)
-            if combo_spec else None
-        ),
-        "full_combo_completions": (
-            sum(record["combo_completed"] for record in records)
-            if combo_spec else None
-        ),
+        "combo_metrics": {
+            name: {
+                "attempts_started": sum(
+                    record.get("combos", {}).get(name, {}).get("attempts_started", 0)
+                    for record in records
+                ),
+                "steps_completed_total": sum(
+                    record.get("combos", {}).get(name, {}).get("steps_completed", 0)
+                    for record in records
+                ),
+                "full_completions": sum(
+                    record.get("combos", {}).get(name, {}).get("full_completions", 0)
+                    for record in records
+                ),
+                "games_with_completion": sum(
+                    bool(record.get("combos", {}).get(name, {}).get("completed", False))
+                    for record in records
+                ),
+            }
+            for name in (
+                tracking_specs and [spec.name for spec in tracking_specs]
+                or ([combo_spec.name] if combo_spec else [])
+            )
+        },
+        "combo_steps_completed_total": None,
+        "full_combo_completions": None,
         "deterministic": deterministic,
         "games": records,
     }
