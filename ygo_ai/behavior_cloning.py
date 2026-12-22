@@ -290,6 +290,8 @@ def train_behavior_cloning(
         "model_shapes": shapes,
         "combo_name": metadata.get("combo_name", "unknown"),
         "combo_spec": metadata.get("combo_spec"),
+        "combo_specs": metadata.get("combo_specs"),
+        "combo_progress_layout": metadata.get("combo_progress_layout"),
         "deck": metadata.get("deck"),
         "opponent_deck": metadata.get("opponent_deck"),
         "ai_player": metadata.get("ai_player", 0),
