@@ -88,3 +88,38 @@ The dedicated targets also support `combo-luna-weaver-demos`,
 `combo-luna-weaver-pretrain`, and `combo-luna-weaver-finetune`. The route
 specification includes the End Phase transition before Alchemic Magician's
 Super Polymerization Set effect.
+
+
+## Train one shared model for multiple routes
+
+After collecting and evaluating the individual routes, combine their existing
+demonstration datasets and train a fresh shared policy:
+
+```bash
+make combo-combined-pipeline
+```
+
+By default this reads the original Fairy Tail and Luna -> Weaver datasets,
+assigns the original route a 3:1 example weight, and writes the combined
+dataset and new checkpoint under `runs/combined_combos/`. The combiner pads
+each route's one-hot progress vector into a separate range of one shared
+progress vector; it also remaps seed IDs so validation keeps each source game
+together. The existing individual checkpoints are not used to initialize the
+new model.
+
+To rebuild only the combined dataset or retrain it separately:
+
+```bash
+make combo-combine-datasets
+make combo-combined-pretrain
+```
+
+Evaluate each route using the shared checkpoint:
+
+```bash
+make combo-combined-evaluate
+```
+
+This evaluates the two routes separately; it does not yet make the policy
+choose a route autonomously. The selected route is supplied to the evaluator
+with `--combo-name`.
