@@ -184,6 +184,9 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             }
             if not combo_trackers and combo_spec:
                 combo_trackers[combo_spec.name] = ComboTracker(combo_spec)
+            # Preserve the legacy progress-input path for older single-route
+            # checkpoints. Combined zero-progress checkpoints use trackers only.
+            combo_tracker = combo_trackers.get(combo_spec.name) if combo_spec else None
             while count < max_decisions:
                 progress = np.zeros(progress_width, dtype=np.float32)
                 if combo_tracker:
