@@ -240,7 +240,7 @@ class EndboardRewardTracker:
             prince_trigger_available = any(
                 _card_id(action) == CARD_IDS["teller"]
                 and getattr(action, "act_name", None) == "Activate"
-                and getattr(action, "msg_name", None) in ("SELECT_CHAIN", "SELECT_EFFECTYN", "SELECT_IDLECMD")
+                and getattr(action, "msg_name", None) in ("SELECT_CHAIN", "SELECT_EFFECTYN", "SELECT_YESNO", "SELECT_IDLECMD")
                 for action in actions
             )
             if teller_is_on_field and prince_trigger_available:
