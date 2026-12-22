@@ -80,13 +80,14 @@
     },
     {
       "step": 7,
-      "description": "Resolve Tails of the Fairy Tails and Xyz Summon Weaver of the Fairy Tails using Wiccat and Luna",
+      "description": "Resolve Tails of the Fairy Tails and fusion Summon Weaver of the Fairy Tails using Wiccat and Luna",
       "act": "Activate",
       "card": "82119326",
       "prefer_unselect": [
         "27632520",
         "86937530"
       ],
+      "prefer": ["78021082"],
       "activate": [
         "82119326"
       ]
@@ -119,7 +120,7 @@
       "step": 10,
       "description": "Xyz Summon Rilliona, the Wondrous Magistus Witch Wardrobe using Snow and Genia",
       "act": "SpSummon",
-      "card": "75286621",
+      "card": "74689476",
       "prefer_unselect": [
         "55623480",
         "40041559"
@@ -129,111 +130,59 @@
       "step": 11,
       "description": "Activate Rilliona; detach Snow and Special Summon Zoroa, the Magistus of Flame",
       "act": "Activate",
-      "card": "75286621",
+      "card": "74689476",
       "prefer": [
         "55623480",
-        "42544773"
+        "36099130"
       ],
       "activate": [
-        "75286621"
+        "74689476"
       ]
     },
     {
       "step": 12,
       "description": "Activate Zoroa, the Magistus of Flame, and equip Artemis",
       "act": "Activate",
-      "card": "42544773",
-      "prefer": [
-        "4026187"
+      "card": "36099130",
+      "prefer": ["36099130",
+        "34755994", "86937530"
       ],
       "activate": [
-        "42544773"
-      ]
-    },
-    {
-      "step": 13,
-      "description": "Resolve Zoroa's trigger effect, targeting Luna",
-      "act": "Activate",
-      "card": "42544773",
-      "prefer": [
-        "86937530"
-      ],
-      "activate": [
-        "42544773"
+        "36099130"
       ]
     },
     {
       "step": 14,
       "description": "Resolve Artemis' effect and add Spenta",
       "act": "Activate",
-      "card": "4026187",
-      "prefer": [
-        "64756282"
-      ],
-      "activate": [
-        "4026187"
-      ]
-    },
-    {
-      "step": 15,
-      "description": "Activate Spenta and add Crowley",
-      "act": "Activate",
-      "card": "64756282",
-      "prefer": [
-        "42141493"
-      ],
-      "activate": [
-        "64756282"
-      ]
-    },
-    {
-      "step": 16,
-      "description": "Resolve Crowley's trigger effect and Special Summon Crowley",
-      "act": "Activate",
-      "card": "42141493",
-      "prefer": [
-        "42141493"
-      ],
-      "activate": [
-        "42141493"
-      ]
-    },
-    {
-      "step": 17,
-      "description": "Resolve Crowley's trigger effect and Fusion Summon Zoroa, the Magistus Verethragna using Rilliona and Crowley",
-      "act": "Activate",
-      "card": "42141493",
-      "prefer_unselect": [
-        "75286621",
-        "42141493"
-      ],
-      "prefer": [
-        "37260677"
-      ],
-      "activate": [
-        "42141493"
-      ]
-    },
-    {
-      "step": 18,
-      "description": "Special Summon Endymion, the Magistus of the Crescent using Zoroa and Luna",
-      "act": "SpSummon",
       "card": "34755994",
-      "prefer_unselect": [
-        "42544773",
-        "86937530"
+      "prefer": [
+        "42544773"
       ],
       "activate": [
         "34755994"
       ]
     },
     {
-      "step": 19,
-      "description": "Resolve Endymion's trigger effect, targeting Crowley",
+      "step": 15,
+      "description": "Activate Spenta and add Crowley",
       "act": "Activate",
-      "card": "34755994",
+      "card": "42544773",
       "prefer": [
-        "42141493"
+        "875572", "37260677", "875572", "74689476"
+      ],
+      "activate": [
+        "875572"
+      ]
+    },
+    {
+      "step": 18,
+      "description": "Special Summon Endymion, the Magistus of the Crescent using Zoroa and Luna",
+      "act": "SpSummon",
+      "card": "20714553",
+      "prefer": [
+        "36099130",
+        "86937530", "20714553",  "875572"
       ],
       "activate": [
         "34755994"
@@ -245,10 +194,7 @@
       "act": "Activate",
       "card": "37260677",
       "prefer": [
-        "4026187"
-      ],
-      "activate": [
-        "37260677"
+        "34755994"
       ]
     }
   ]
