@@ -480,6 +480,18 @@ def main():
     )
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--num-seeds", type=int, default=1)
+    parser.add_argument(
+        "--num-successful-runs",
+        type=int,
+        default=None,
+        help="Keep trying until this many complete scripted demonstrations succeed.",
+    )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=None,
+        help="Maximum attempts when --num-successful-runs is set (default: 5x target).",
+    )
     parser.add_argument("--output", default="magistus_combo_attempt.json")
     parser.add_argument(
         "--stop-after",
@@ -507,6 +519,16 @@ def main():
         parser.error("--num-seeds must be positive")
     if args.stop_after <= 0:
         parser.error("--stop-after must be positive")
+    if args.num_successful_runs is not None:
+        if args.num_successful_runs <= 0:
+            parser.error("--num-successful-runs must be positive")
+        max_attempts = args.max_attempts or args.num_successful_runs * 5
+        if max_attempts <= 0:
+            parser.error("--max-attempts must be positive")
+    else:
+        if args.max_attempts is not None:
+            parser.error("--max-attempts requires --num-successful-runs")
+        max_attempts = args.num_seeds
 
     if args.opening_hands_file and args.opening_hand:
         parser.error("use either --opening-hand or --opening-hands-file, not both")
@@ -531,8 +553,16 @@ def main():
         else None
     )
     successful_runs = 0
+    failed_runs = 0
+    failed_seeds = []
+    attempt_count = 0
 
-    for run_index in range(args.num_seeds):
+    while attempt_count < max_attempts and (
+        args.num_successful_runs is None
+        or successful_runs < args.num_successful_runs
+    ):
+        run_index = attempt_count
+        attempt_count += 1
         seed = args.seed + run_index
         opening_hand = opening_hands[run_index % len(opening_hands)]
         env = YGOEnv(
@@ -551,13 +581,18 @@ def main():
         total_reward = 0.0
         completed_steps = []
         run_output = Path(args.output)
-        if args.num_seeds > 1:
+        if max_attempts > 1:
             run_output = run_output.with_name(
                 f"{run_output.stem}_{seed}{run_output.suffix}"
             )
 
+        recorded_rows_before_run = len(recorder.rows) if recorder is not None else 0
         try:
-            print(f"\n{'=' * 70}\nSCRIPTED COMBO DEMONSTRATION seed={seed}\n{'=' * 70}")
+            print(
+                f"\n{'=' * 70}\n"
+                f"SCRIPTED COMBO DEMONSTRATION seed={seed} "
+                f"(attempt {attempt_count}/{max_attempts})\n{'=' * 70}"
+            )
             print("Initial state:")
             print(format_actions(env))
 
@@ -595,6 +630,10 @@ def main():
             print_endboard(env)
             successful_runs += 1
             print(f"\nCompleted {len(completed_steps)}/{len(COMBO)} combo actions.")
+            print(
+                f"Successful demonstrations: {successful_runs}/"
+                f"{args.num_successful_runs or args.num_seeds}"
+            )
             print(f"Run log: {run_output.resolve()}")
 
         except Exception as exc:
@@ -614,24 +653,46 @@ def main():
             run_output.write_text(json.dumps(failure_result, indent=2), encoding="utf-8")
             print("\nSCRIPTED COMBO FAILED")
             print(exc)
-            raise
+            failed_runs += 1
+            failed_seeds.append(seed)
+            if recorder is not None:
+                # A failed hand must not contribute a partial trajectory.
+                del recorder.rows[recorded_rows_before_run:]
+            if args.num_successful_runs is None:
+                raise
+            print("Skipping this hand and trying the next seeded opening hand.")
         finally:
             env.close()
 
-    if recorder is not None:
+    if recorder is not None and recorder.rows:
         dataset_path = recorder.save(
             args.record_demonstrations,
             metadata={
                 "combo_spec": combo_spec.to_dict(),
                 "deck": args.deck,
-                "opening_hands": opening_hands,
-                "seeds": [args.seed + i for i in range(args.num_seeds)],
+                "opening_hand_constraints": opening_hands,
+                "attempts": attempt_count,
                 "successful_runs": successful_runs,
+                "failed_runs": failed_runs,
+                "failed_seeds": failed_seeds,
             },
         )
         print(
             f"\nSaved {len(recorder.rows)} supervised examples from "
-            f"{successful_runs} runs to {dataset_path.resolve()}"
+            f"{successful_runs} successful runs "
+            f"({failed_runs} failed attempts) to {dataset_path.resolve()}"
+        )
+    elif recorder is not None:
+        print("\nNo complete demonstrations succeeded; no dataset was written.")
+
+    if (
+        args.num_successful_runs is not None
+        and successful_runs < args.num_successful_runs
+    ):
+        raise SystemExit(
+            f"Only collected {successful_runs}/{args.num_successful_runs} "
+            f"successful demonstrations in {attempt_count} attempts. "
+            f"Increase --max-attempts and rerun."
         )
 
 
