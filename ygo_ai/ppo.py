@@ -379,10 +379,6 @@ class PPOTrainer:
                 if done
                 else None
             ),
-            "combo_steps_completed": combo_tracker.steps_completed,
-            "combo_wrong_actions": combo_tracker.wrong_actions,
-            "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
-            "combo_broken_attempts": combo_tracker.broken_attempts,
             "reward_breakdown": reward_breakdown,
             "total_reward": float(sum(rewards)),
         }
