@@ -83,6 +83,7 @@ class ComboTracker:
     armed: bool = False
     completed: bool = False
     steps_completed: int = 0
+    attempts_started: int = 0
     wrong_actions: int = 0
     out_of_order_actions: int = 0
     broken_attempts: int = 0
@@ -95,8 +96,19 @@ class ComboTracker:
         self.armed = False
         self.broken_attempts += 1
 
-    def score(self, legal_actions: Sequence[Any], selected_index: int) -> float:
-        """Advance the progress tracker; always return zero reward."""
+    def score(
+        self,
+        legal_actions: Sequence[Any],
+        selected_index: int,
+        *,
+        require_start_action: bool = False,
+    ) -> float:
+        """Advance progress tracking; always return zero reward.
+
+        When require_start_action is true, an attempt begins only when the
+        policy actually selects the combo's first action. This is useful when
+        independently measuring multiple overlapping combo routes.
+        """
         if not legal_actions:
             return 0.0
         if not 0 <= int(selected_index) < len(legal_actions):
@@ -108,6 +120,16 @@ class ComboTracker:
 
         first = self.spec.steps[0]
         if not self.armed:
+            if require_start_action:
+                if not action_matches(selected, first):
+                    return 0.0
+                self.armed = True
+                self.next_step = 1
+                self.steps_completed += 1
+                self.attempts_started += 1
+                if self.next_step == len(self.spec.steps):
+                    self.completed = True
+                return 0.0
             self.armed = any(action_matches(action, first) for action in legal_actions)
             if not self.armed:
                 return 0.0
@@ -116,10 +138,17 @@ class ComboTracker:
         if not any(action_matches(action, expected) for action in legal_actions):
             self._reset_attempt()
             if any(action_matches(action, first) for action in legal_actions):
-                self.armed = True
-                if action_matches(selected, first):
-                    self.next_step = 1
-                    self.steps_completed += 1
+                if require_start_action:
+                    if action_matches(selected, first):
+                        self.armed = True
+                        self.next_step = 1
+                        self.steps_completed += 1
+                        self.attempts_started += 1
+                else:
+                    self.armed = True
+                    if action_matches(selected, first):
+                        self.next_step = 1
+                        self.steps_completed += 1
             return 0.0
 
         if action_matches(selected, expected):
