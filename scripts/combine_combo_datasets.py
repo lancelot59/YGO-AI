@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -102,12 +103,36 @@ def combine(sources):
     rng = np.random.default_rng(42)
     permutation = rng.permutation(len(result["action_index"]))
     result = {key: value[permutation] for key, value in result.items()}
+
+    # Identify exact same-observation states carrying different supervised
+    # action labels. These are unavoidable route-choice conflicts unless the
+    # opening-hand/game-state observations distinguish the routes.
+    state_labels: dict[bytes, set[int]] = {}
+    observation_fields = ("cards", "global_state", "history", "actions", "action_mask")
+    for row_index in range(len(result["action_index"])):
+        digest = hashlib.blake2b(digest_size=16)
+        for field in observation_fields:
+            digest.update(np.ascontiguousarray(result[field][row_index]).tobytes())
+        key = digest.digest()
+        state_labels.setdefault(key, set()).add(int(result["action_index"][row_index]))
+    ambiguous_groups = sum(len(labels) > 1 for labels in state_labels.values())
+    ambiguous_examples = sum(
+        1 for row_index in range(len(result["action_index"]))
+        if len(state_labels[hashlib.blake2b(
+            b"".join(np.ascontiguousarray(result[field][row_index]).tobytes()
+                     for field in observation_fields),
+            digest_size=16,
+        ).digest()]) > 1
+    )
+
     metadata = {
         "combo_name": "combined",
         "combo_specs": [entry["combo_spec"] for entry in layout],
         "combo_progress_layout": layout,
         "progress_vector_size": progress_width,
         "route_selection_in_observation": False,
+        "ambiguous_state_groups": ambiguous_groups,
+        "ambiguous_state_examples": ambiguous_examples,
         "num_examples": len(result["action_index"]),
         "weighting": {entry["name"]: entry["repeat"] for entry in layout},
     }
@@ -148,6 +173,8 @@ def main():
         "output": str(output),
         "examples": len(arrays["action_index"]),
         "progress_vector_size": metadata["progress_vector_size"],
+        "ambiguous_state_groups": metadata["ambiguous_state_groups"],
+        "ambiguous_state_examples": metadata["ambiguous_state_examples"],
         "combos": metadata["combo_progress_layout"],
     }, indent=2))
 
