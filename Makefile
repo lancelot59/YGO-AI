@@ -273,3 +273,7 @@ zip:
 	zip data.zip runs/custom_hand/training_log.json combo.txt runs/* runs/custom_hand/eval_traces/* runs/custom_hand/eval_traces/game_30005.json
 
 run: training eval-traces format-script zip
+
+testing:
+	PYTHONPATH="$HOME/ygo-env/ygoenv:$HOME/ygo-env" \
+	python3 -m scripts.manual_test --seed 30000

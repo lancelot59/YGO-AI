@@ -138,7 +138,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Manually play a Fairy Tail / Magistus duel and inspect rewards."
     )
-    parser.add_argument("--deck", default="step 1")
+    parser.add_argument("--deck", default="magistus fairy tail")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument(
         "--opening-hand",
