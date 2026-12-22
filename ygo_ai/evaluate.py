@@ -115,7 +115,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
     model = ActionScoringPolicy(**payload.get("model_shapes", {})).to(device)
     model.load_state_dict(payload["model_state_dict"])
     progress_width = int(payload.get("model_shapes", {}).get("combo_progress_size", 0))
-    combo_tracker = None
+    combo_spec = None
     progress_offset = 0
     if progress_width:
         if payload.get("combo_specs"):
@@ -144,8 +144,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             )
         if progress_offset + combo_spec.progress_size > progress_width:
             raise ValueError("selected combo progress range exceeds checkpoint input width")
-        combo_tracker = ComboTracker(combo_spec)
-    model.eval()
+        model.eval()
 
     env = YGOEnv(
         mode=GameMode.PLAY_VS_OPPONENT,
@@ -175,6 +174,7 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             count = 0
             info = {}
             trace_steps = [] if trace_dir is not None else None
+            combo_tracker = ComboTracker(combo_spec) if combo_spec else None
             while count < max_decisions:
                 progress = np.zeros(progress_width, dtype=np.float32)
                 if combo_tracker:
