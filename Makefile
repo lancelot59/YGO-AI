@@ -463,6 +463,11 @@ combo-combined-pretrain:
 		--device $(COMBO_DEVICE)
 
 combo-combined-pipeline:
+	@if [ -n "$(COMBINED_ORIGINAL_HANDS_FILE)" -a -n "$(COMBINED_LUNA_HANDS_FILE)" ]; then \
+		$(MAKE) combo-combined-demos; \
+	else \
+		echo "Using existing demonstration datasets (set both *_HANDS_FILE variables to recollect varied hands)."; \
+	fi
 	$(MAKE) combo-combine-datasets
 	$(MAKE) combo-combined-pretrain
 
