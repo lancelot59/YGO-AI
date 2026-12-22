@@ -1,15 +1,26 @@
 normal summon fairy tail luna
-luna effect -> add genia of the ring
-genia effect
-xyz summon wiccat
-wiccat effect -> send matchgiru and tails of the fairy tails
-matchgiru effect
-matchgiru effect -> add fairy tail ball
+luna effect -> add matchgiru
+matchgiru effect -> special summon itself
+matchgiru trigger -> add fairy tail ball
 fairy tail ball -> search luna
-tails of the fairy tails -> to matchgiru -> normal summon luna
-luna effect -> add fairy tail snow
-tails of the fairy tails -> fusion summon -> weaver of fairy tails using wiccat and snow.
-weaver effect -> special summon luna from deck
-xyz summon alchemic magician using luna, luna, and matchgiru
-end phase
-alchemic magician effect -> set super poly from deck
+xyz summon wiccat using matchgiru and luna as material
+wiccat effect -> send once upon a fairy tail and tails of the fairy tails
+once upon a fairy tail trigger -> set itself
+activate tails of the fairy tails in gy -> target wiccat
+tails trigger effect -> target luna
+luna effect -> add genia of the ring
+tails of the fairy tails effect -> summon weaver of fairy tails using wiccat and luna as material
+weaver effect -> special summon snow from deck
+genia effect -> target weaver
+xyz summon rilliona, the wondrous magistus witch wardrobe using snow and genia as material.
+rilliona effect -> detach snow -> special summon zoroa magistus of flame
+zoroa effect -> equip artemis to zoroa
+zoroa trigger -> target luna
+artemis effect -> add spenta
+spenta effect -> add crowley
+crowley trigger -> special summon crowley
+crowley trigger -> fusion summon zoroa, the magistus verethragna using rilliona and crowley as material
+special summon endymion, the magistus crescent using zoroa, the magistus of flame and luna as material.
+endymion trigger -> target crowley
+zoroa, the magistus verethragna effect -> target artemis
+

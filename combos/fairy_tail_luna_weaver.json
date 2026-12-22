@@ -11,17 +11,10 @@
     },
     {
       "step": 2,
-      "description": "Special Summon Fairy Tail - Matchgiru from the hand",
-      "act": "SpSummon",
-      "card": "19144622",
-      "activate": ["19144622"]
-    },
-    {
-      "step": 3,
-      "description": "Resolve Matchgiru's trigger effect and add Fairy Tail Ball",
+      "description": "Activate Matchgiru's hand effect to Special Summon itself and search ball",
       "act": "Activate",
       "card": "19144622",
-      "prefer": ["56725612"],
+      "prefer": ["19144622", "56725612"],
       "activate": ["19144622"]
     },
     {
@@ -37,21 +30,14 @@
       "description": "Xyz Summon Fairy Tail - Wiccat using Matchgiru and the first Luna",
       "act": "SpSummon",
       "card": "27632520",
-      "prefer_unselect": ["19144622", "86937530"]
+      "prefer": ["19144622", "86937530"]
     },
     {
       "step": 6,
       "description": "Activate Wiccat; send Once Upon a Fairy Tail and Tails of the Fairy Tails from the Deck to the GY",
       "act": "Activate",
       "card": "27632520",
-      "prefer": ["19326613", "82119326"],
-      "activate": ["27632520"]
-    },
-    {
-      "step": 7,
-      "description": "Resolve Once Upon a Fairy Tail's trigger and Set it",
-      "act": "Activate",
-      "card": "19326613",
+      "prefer": ["19144622", "86937530", "19326613", "82119326"],
       "activate": ["19326613"]
     },
     {
@@ -59,15 +45,7 @@
       "description": "Activate Tails of the Fairy Tails in the GY, targeting Wiccat",
       "act": "Activate",
       "card": "82119326",
-      "prefer": ["27632520"],
-      "activate": ["82119326"]
-    },
-    {
-      "step": 9,
-      "description": "Resolve Tails' trigger effect, targeting the Luna in the GY",
-      "act": "Activate",
-      "card": "82119326",
-      "prefer": ["86937530"],
+      "prefer": ["27632520", "40041559"],
       "activate": ["82119326"]
     },
     {
