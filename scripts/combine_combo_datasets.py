@@ -50,12 +50,10 @@ def combine(sources):
     if len(sources) < 2:
         raise ValueError("provide at least two --dataset/--spec pairs")
 
-    progress_width = sum(source[0].progress_size for source in sources)
-    offsets = []
-    offset = 0
-    for spec, _, _ in sources:
-        offsets.append(offset)
-        offset += spec.progress_size
+    progress_width = 0
+    # Combo progress is deliberately omitted from policy input. The route
+    # used by a demonstration must not be supplied as an oracle at inference.
+    offsets = [0 for _ in sources]
 
     # All raw observation tensors must have identical shapes across routes.
     for field in ("cards", "global_state", "history", "actions", "action_mask"):
@@ -71,12 +69,8 @@ def combine(sources):
     next_seed = 0
 
     for (spec, data, repeat), progress_offset in zip(sources, offsets):
-        progress = np.zeros((len(data["combo_progress"]), progress_width), dtype=np.float32)
-        start = progress_offset
-        end = start + spec.progress_size
-        progress[:, start:end] = data["combo_progress"]
-        if not np.allclose(progress[:, start:end].sum(axis=1), 1.0):
-            raise ValueError(f"{spec.name}: each progress vector must be one-hot")
+        progress = np.zeros((len(data["combo_progress"]), 0), dtype=np.float32)
+        start = end = 0
 
         # Remap each source's seed IDs into a disjoint range. This keeps all
         # demonstrations from a single source game together in validation splits.
@@ -95,7 +89,7 @@ def combine(sources):
             "name": spec.name,
             "progress_start": start,
             "progress_end": end,
-            "progress_size": spec.progress_size,
+            "source_progress_size": spec.progress_size,
             "repeat": repeat,
             "source_examples": len(data["action_index"]),
             "weighted_examples": len(data["action_index"]) * repeat,
@@ -112,7 +106,7 @@ def combine(sources):
         "combo_name": "combined",
         "combo_specs": [entry["combo_spec"] for entry in layout],
         "combo_progress_layout": layout,
-        "progress_vector_size": progress_width,
+        "progress_vector_size": progress_width,\n        "route_selection_in_observation": False,
         "num_examples": len(result["action_index"]),
         "weighting": {entry["name"]: entry["repeat"] for entry in layout},
     }
