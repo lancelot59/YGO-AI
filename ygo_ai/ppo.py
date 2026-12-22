@@ -170,7 +170,9 @@ class PPOTrainer:
         np.random.seed(self.config.seed_start)
         random.seed(self.config.seed_start)
 
-        self.model = ActionScoringPolicy(\n            combo_progress_size=self.combo_spec.progress_size if self.combo_spec else 0\n        ).to(self.device)
+        self.model = ActionScoringPolicy(
+            combo_progress_size=self.combo_spec.progress_size if self.combo_spec else 0
+        ).to(self.device)
 
         self.optimizer = torch.optim.Adam(
             self.model.parameters(),
