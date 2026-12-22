@@ -15,8 +15,10 @@ import torch
 from torch import nn
 
 from .policy import ActionScoringPolicy, PolicyObservation
+from .combos import ComboSpec
 from .combos import ComboSpec, FAIRY_TAIL_SPEC
 from .combo_rewards import (
+    ComboTracker,
     EndboardRewardTracker,
     END_BOARD_REWARD_VALUES,
 )
@@ -157,15 +159,18 @@ class PPOTrainer:
 
         self.ai_player = ai_player
         self.opening_hand = list(opening_hand) if opening_hand else None
-        # Kept as an ignored compatibility argument for older Makefile
-        # targets. Route selection is not part of the policy observation.
+        self.combo_spec = (
+            ComboSpec.from_file(combo_spec)
+            if isinstance(combo_spec, (str, Path))
+            else combo_spec
+        )
 
         # Seed model initialization and minibatch shuffling reproducibly.
         torch.manual_seed(self.config.seed_start)
         np.random.seed(self.config.seed_start)
         random.seed(self.config.seed_start)
 
-        self.model = ActionScoringPolicy(combo_progress_size=0).to(self.device)
+        self.model = ActionScoringPolicy(\n            combo_progress_size=self.combo_spec.progress_size if self.combo_spec else 0\n        ).to(self.device)
 
         self.optimizer = torch.optim.Adam(
             self.model.parameters(),
@@ -181,9 +186,9 @@ class PPOTrainer:
         payload = {
             "format_version": 3,
             "algorithm": "PPO",
-            "combo_name": "autonomous_multi_route",
-            "combo_specs": [],
-            "route_selection_in_observation": False,
+            "combo_name": self.combo_spec.name if self.combo_spec else "autonomous_multi_route",
+            "combo_spec": self.combo_spec.to_dict() if self.combo_spec else None,
+            "route_selection_in_observation": self.combo_spec is None,
             "reward_scheme": dict(END_BOARD_REWARD_VALUES),
             "model_state_dict": self.model.state_dict(),
             "optimizer_state_dict": self.optimizer.state_dict(),
@@ -220,6 +225,11 @@ class PPOTrainer:
             weights_only=False,
         )
 
+        checkpoint_spec_data = payload.get("combo_spec")
+        if checkpoint_spec_data and self.combo_spec:
+            checkpoint_spec = ComboSpec.from_dict(checkpoint_spec_data)
+            if checkpoint_spec.to_dict() != self.combo_spec.to_dict():
+                raise ValueError("checkpoint combo specification does not match trainer")
         self.model.load_state_dict(payload["model_state_dict"])
 
         if load_optimizer and "optimizer_state_dict" in payload:
@@ -260,15 +270,20 @@ class PPOTrainer:
         terminal_info: dict[str, Any] = {}
         decisions = 0
 
-        # The policy is route-independent. Rewards are based only on actual
-        # endboard objectives and duel outcome.
+        # A tracker is retained only for explicitly configured legacy/single-route
+        # runs. The combined autonomous policy has no combo tracker.
+        combo_tracker = ComboTracker(self.combo_spec) if self.combo_spec else None
         endboard_tracker = EndboardRewardTracker()
         reward_breakdown: dict[str, float] = {}
 
         self.model.eval()
 
         while decisions < self.config.max_decisions:
-            state = PolicyObservation.from_raw(observation, combo_progress_size=0)
+            state = PolicyObservation.from_raw(
+                observation,
+                combo_progress=combo_tracker.progress_vector() if combo_tracker else None,
+                combo_progress_size=self.model.combo_progress_size,
+            )
 
             action, log_prob, value = self.model.act(
                 state,
@@ -290,6 +305,8 @@ class PPOTrainer:
                 if 0 <= action < len(decoded_actions)
                 else None
             )
+            if combo_tracker:
+                combo_tracker.score(decoded_actions, action)
             endboard_tracker.note_selected_action(selected_action)
 
             observation, _, terminated, truncated, infos = env.step(
@@ -346,7 +363,9 @@ class PPOTrainer:
 
         if not done:
             final_state = PolicyObservation.from_raw(
-                observation, combo_progress_size=0
+                observation,
+                combo_progress=combo_tracker.progress_vector() if combo_tracker else None,
+                combo_progress_size=self.model.combo_progress_size
             )
 
             bootstrap = self.model.act(
@@ -379,6 +398,10 @@ class PPOTrainer:
                 if done
                 else None
             ),
+            "combo_steps_completed": combo_tracker.steps_completed if combo_tracker else 0,
+            "combo_wrong_actions": combo_tracker.wrong_actions if combo_tracker else 0,
+            "combo_out_of_order_actions": combo_tracker.out_of_order_actions if combo_tracker else 0,
+            "combo_broken_attempts": combo_tracker.broken_attempts if combo_tracker else 0,
             "reward_breakdown": reward_breakdown,
             "total_reward": float(sum(rewards)),
         }
@@ -635,6 +658,13 @@ class PPOTrainer:
                     for episode in batch_episodes
                 )
 
+                combo_metrics = {
+                    metric: sum(episode[metric] for episode in batch_episodes)
+                    for metric in (
+                        "combo_steps_completed", "combo_wrong_actions",
+                        "combo_out_of_order_actions", "combo_broken_attempts",
+                    )
+                }
                 reward_metrics = {
                     f"reward_{objective}": float(sum(
                         episode["reward_breakdown"].get(objective, 0.0)
@@ -661,6 +691,7 @@ class PPOTrainer:
                             for episode in batch_episodes
                         ])
                     ),
+                    **combo_metrics,
                     **reward_metrics,
                     **metrics,
                 }
