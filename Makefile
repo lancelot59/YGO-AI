@@ -297,6 +297,7 @@ COMBO_EVAL_GAMES       ?= 100
 COMBO_EVAL_SEED_START  ?= 52000
 COMBO_EVAL_OUTPUT      ?= runs/fairy_tail/evaluation_bc.json
 COMBO_EVAL_CHECKPOINT   ?= $(COMBO_BC_CHECKPOINT)
+COMBO_EVAL_NAME         ?=
 COMBO_PPO_DIR          ?= runs/fairy_tail/ppo
 COMBO_DEVICE           ?= cpu
 
@@ -343,6 +344,7 @@ combo-evaluate:
 		--games $(COMBO_EVAL_GAMES) \
 		--seed-start $(COMBO_EVAL_SEED_START) \
 		--deterministic \
+		--combo-name "$(COMBO_EVAL_NAME)" \
 		--opening-hand "$(COMBO_OPENING_HAND_CSV)" \
 		--output "$(COMBO_EVAL_OUTPUT)"
 
@@ -427,7 +429,7 @@ COMBINED_LUNA_SPEC          ?= combos/fairy_tail_luna_weaver.json
 COMBINED_ORIGINAL_WEIGHT    ?= 3
 COMBINED_BC_EPOCHS          ?= 200
 
-.PHONY: combo-combine-datasets combo-combined-pretrain combo-combined-pipeline
+.PHONY: combo-combine-datasets combo-combined-pretrain combo-combined-pipeline combo-combined-evaluate
 
 combo-combine-datasets:
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/combine_combo_datasets.py \
@@ -448,3 +450,11 @@ combo-combined-pretrain:
 combo-combined-pipeline:
 	$(MAKE) combo-combine-datasets
 	$(MAKE) combo-combined-pretrain
+
+# Evaluate both routes independently against the same shared checkpoint.
+COMBINED_EVAL_GAMES      ?= 100
+COMBINED_EVAL_SEED_START ?= 62000
+
+combo-combined-evaluate:
+	$(MAKE) combo-evaluate COMBO_EVAL_CHECKPOINT="$(COMBINED_COMBO_CHECKPOINT)" COMBO_EVAL_NAME="fairy_tail" COMBO_EVAL_GAMES=$(COMBINED_EVAL_GAMES) COMBO_EVAL_SEED_START=$(COMBINED_EVAL_SEED_START) COMBO_EVAL_OUTPUT="$(COMBINED_COMBO_DIR)/evaluation_fairy_tail.json"
+	$(MAKE) combo-evaluate COMBO_EVAL_CHECKPOINT="$(COMBINED_COMBO_CHECKPOINT)" COMBO_EVAL_NAME="fairy_tail_luna_weaver" COMBO_EVAL_GAMES=$(COMBINED_EVAL_GAMES) COMBO_EVAL_SEED_START=$(COMBINED_EVAL_SEED_START) COMBO_EVAL_OUTPUT="$(COMBINED_COMBO_DIR)/evaluation_luna_weaver.json"
