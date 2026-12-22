@@ -222,15 +222,17 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                 outcome = "unknown"
             outcomes[outcome] += 1
             decisions.append(count)
-            records.append({
+            record = {
                 "seed": seed,
                 "outcome": outcome,
                 "winner_player": winner,
                 "decisions": count,
                 "win_reason": _info_int(info, "win_reason") if done else None,
-                "combo_steps_completed": combo_tracker.steps_completed if combo_tracker else 0,
-                "combo_completed": combo_tracker.completed if combo_tracker else False,
-            })
+            }
+            if combo_tracker:
+                record["combo_steps_completed"] = combo_tracker.steps_completed
+                record["combo_completed"] = combo_tracker.completed
+            records.append(record)
             if trace_steps is not None:
                 trace_path = Path(trace_dir)
                 trace_path.mkdir(parents=True, exist_ok=True)
@@ -269,8 +271,14 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         "incomplete": outcomes["incomplete"],
         "win_rate": outcomes["win"] / resolved if resolved else None,
         "average_decisions": float(np.mean(decisions)) if decisions else 0.0,
-        "combo_steps_completed_total": sum(record["combo_steps_completed"] for record in records),
-        "full_combo_completions": sum(record["combo_completed"] for record in records),
+        "combo_steps_completed_total": (
+            sum(record["combo_steps_completed"] for record in records)
+            if combo_spec else None
+        ),
+        "full_combo_completions": (
+            sum(record["combo_completed"] for record in records)
+            if combo_spec else None
+        ),
         "deterministic": deterministic,
         "games": records,
     }
