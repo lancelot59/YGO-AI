@@ -297,7 +297,6 @@ COMBO_EVAL_GAMES       ?= 100
 COMBO_EVAL_SEED_START  ?= 52000
 COMBO_EVAL_OUTPUT      ?= runs/fairy_tail/evaluation_bc.json
 COMBO_EVAL_CHECKPOINT   ?= $(COMBO_BC_CHECKPOINT)
-COMBO_EVAL_NAME         ?=
 COMBO_PPO_DIR          ?= runs/fairy_tail/ppo
 COMBO_DEVICE           ?= cpu
 
