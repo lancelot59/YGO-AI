@@ -506,8 +506,6 @@ combo-luna-weaver-finetune:
 		COMBO_PPO_DIR="$(LUNA_WEAVER_PPO_DIR)"
 
 # ===== Shared behaviour-cloning model for multiple scripted combos =====
-# Optional: collect fresh route demonstrations from curated, varied hands.
-# ===== Shared behaviour-cloning model for multiple scripted combos =====
 # Each pinned starter is guaranteed; the environment randomly fills the rest
 # of the five-card opening hand from the main deck using the per-run seed.
 COMBINED_DEMO_RUNS             ?= 500
@@ -545,8 +543,8 @@ combo-combined-demos:
 COMBINED_COMBO_DIR          ?= runs/combined_combos
 COMBINED_COMBO_DATASET      ?= $(COMBINED_COMBO_DIR)/demonstrations.npz
 COMBINED_COMBO_CHECKPOINT   ?= $(COMBINED_COMBO_DIR)/behavior_cloning.pt
-COMBINED_ORIGINAL_DATASET   ?= runs/fairy_tail/demonstrations.npz
-COMBINED_LUNA_DATASET       ?= runs/fairy_tail_luna_weaver/demonstrations.npz
+COMBINED_ORIGINAL_DATASET   ?= $(COMBINED_COMBO_DIR)/demonstrations_regulus.npz
+COMBINED_LUNA_DATASET       ?= $(COMBINED_COMBO_DIR)/demonstrations_luna_weaver.npz
 COMBINED_ORIGINAL_SPEC      ?= combos/fairy_tail.json
 COMBINED_LUNA_SPEC          ?= combos/fairy_tail_luna_weaver.json
 COMBINED_ORIGINAL_WEIGHT    ?= 3
