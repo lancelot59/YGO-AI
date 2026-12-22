@@ -94,7 +94,7 @@ PYTHON          ?= python3
 YGO_PYTHONPATH  := $(CURDIR)/ygoenv:$(CURDIR)
 
 RUNS_DIR        := $(CURDIR)/runs
-STAGE1_DIR      := $(RUNS_DIR)/custom_hand
+FAIRY_TAIL_DIR      := $(RUNS_DIR)/fairy_tail
 CUSTOM_STAGE_DIR ?= $(RUNS_DIR)/custom_hand
 CUSTOM_STAGE_CHECKPOINT ?= $(CUSTOM_STAGE_DIR)/latest.pt
 CUSTOM_OPENING_HAND ?= 96228804 94145021
@@ -112,13 +112,13 @@ DECK             ?= "Magistus Fairy Tail"
 EVAL_GAMES       ?= 200
 EVAL_SEED        ?= 30000
 
-STAGE_CHECKPOINT ?= $(STAGE1_DIR)/latest.pt
+STAGE_CHECKPOINT ?= $(FAIRY_TAIL_DIR)/latest.pt
 
 # ===== AI training =====
 .PHONY: training custom-training evaluation
 
 training:
-	@mkdir -p "$(STAGE1_DIR)"
+	@mkdir -p "$(FAIRY_TAIL_DIR)"
 	@if [ -f "$(STAGE_CHECKPOINT)" ]; then \
 		echo "Resuming training from $(STAGE_CHECKPOINT)"; \
 		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
@@ -128,7 +128,7 @@ training:
 			--games-per-update $(GAMES_PER_UPDATE) \
 			--checkpoint-every $(CHECKPOINT_EVERY) \
 			--seed-start $(TRAIN_SEED) \
-			--output-dir "$(STAGE1_DIR)" \
+			--output-dir "$(FAIRY_TAIL_DIR)" \
 			--resume "$(STAGE_CHECKPOINT)"; \
 	else \
 		echo "Starting training from scratch"; \
@@ -139,7 +139,7 @@ training:
 			--games-per-update $(GAMES_PER_UPDATE) \
 			--checkpoint-every $(CHECKPOINT_EVERY) \
 			--seed-start $(TRAIN_SEED) \
-			--output-dir "$(STAGE1_DIR)"; \
+			--output-dir "$(FAIRY_TAIL_DIR)"; \
 	fi
 
 
@@ -176,7 +176,7 @@ custom-training:
 
 # ===== AI evaluation =====
 eval:
-	@mkdir -p "$(STAGE1_DIR)"
+	@mkdir -p "$(FAIRY_TAIL_DIR)"
 	@echo "Running stochastic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
 		--checkpoint "$(STAGE_CHECKPOINT)" \
@@ -185,7 +185,7 @@ eval:
 		--games $(EVAL_GAMES) \
 		--seed-start $(EVAL_SEED) \
 		--summary-only \
-		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_stochastic.json"
+		--output "$(FAIRY_TAIL_DIR)/evaluation_$(OPPONENT)_stochastic.json"
 
 	@echo "Running deterministic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
@@ -196,13 +196,13 @@ eval:
 		--seed-start $(EVAL_SEED) \
 		--deterministic \
 		--summary-only \
-		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
+		--output "$(FAIRY_TAIL_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
 # ===== Random baseline evaluation =====
-RANDOM_EVAL_OUTPUT ?= $(STAGE1_DIR)/evaluation_$(OPPONENT)_random.json
+RANDOM_EVAL_OUTPUT ?= $(FAIRY_TAIL_DIR)/evaluation_$(OPPONENT)_random.json
 
 eval-random:
-	@mkdir -p "$(STAGE1_DIR)"
+	@mkdir -p "$(FAIRY_TAIL_DIR)"
 	@echo "Running random-action baseline evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.simulate \
 		--deck $(DECK) \
@@ -215,7 +215,7 @@ eval-random:
 # ===== Individual evaluation traces =====
 EVAL_TRACE_GAMES ?= 1
 EVAL_TRACE_SEED ?= 30000
-EVAL_TRACE_DIR ?= $(STAGE1_DIR)/eval_traces
+EVAL_TRACE_DIR ?= $(FAIRY_TAIL_DIR)/eval_traces
 
 # ===== Individual evaluation games with traces =====
 eval-traces:
@@ -246,7 +246,7 @@ clean-eval-traces:
 	rm -rf "$(EVAL_TRACE_DIR)"
 
 eval-full:
-	@mkdir -p "$(STAGE1_DIR)"
+	@mkdir -p "$(FAIRY_TAIL_DIR)"
 	@echo "Running stochastic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
 		--checkpoint "$(STAGE_CHECKPOINT)" \
@@ -254,7 +254,7 @@ eval-full:
 		--opponent-deck $(OPPONENT) \
 		--games $(EVAL_GAMES) \
 		--seed-start $(EVAL_SEED) \
-		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_stochastic.json"
+		--output "$(FAIRY_TAIL_DIR)/evaluation_$(OPPONENT)_stochastic.json"
 
 	@echo "Running deterministic evaluation..."
 	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
@@ -264,16 +264,16 @@ eval-full:
 		--games $(EVAL_GAMES) \
 		--seed-start $(EVAL_SEED) \
 		--deterministic \
-		--output "$(STAGE1_DIR)/evaluation_$(OPPONENT)_deterministic.json"
+		--output "$(FAIRY_TAIL_DIR)/evaluation_$(OPPONENT)_deterministic.json"
 
 format-script:
-	python3 scripts/format_trace.py runs/custom_hand/eval_traces/game_$(EVAL_TRACE_SEED).json
+	python3 scripts/format_trace.py runs/fairy_tail/eval_traces/game_$(EVAL_TRACE_SEED).json
 format-script-all:
-	python3 scripts/format_trace.py runs/custom_hand/eval_traces
+	python3 scripts/format_trace.py runs/fairy_tail/eval_traces
 
 zip:
 	rm data.zip || true
-	zip data.zip runs/custom_hand/training_log.json combo.txt runs/custom_hand/eval_traces/*
+	zip data.zip runs/fairy_tail/training_log.json combo.txt runs/fairy_tail/eval_traces/*
 
 run: custom-training eval-traces format-script zip
 	powershell.exe -c "[console]::beep(200,500)"

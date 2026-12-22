@@ -75,23 +75,6 @@
       "prefer": [
         "19144622"
       ]
-    },
-    {
-      "step": 9,
-      "description": "Activate Tails of the Fairy Tails to Fusion Summon Weaver using Wiccat and Snow",
-      "act": "Activate",
-      "card": "82119326",
-      "prefer": ["78021082"],
-      "prefer_unselect": ["86937530", "27632520"],
-      "activate": ["82119326"]
-    },
-    {
-      "step": 10,
-      "description": "Activate Weaver to Special Summon Luna from the Deck",
-      "act": "Activate",
-      "card": "78021082",
-      "prefer": ["86937530"],
-      "activate": ["78021082"]
     }
   ]
 }
