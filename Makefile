@@ -507,13 +507,40 @@ combo-luna-weaver-finetune:
 
 # ===== Shared behaviour-cloning model for multiple scripted combos =====
 # Optional: collect fresh route demonstrations from curated, varied hands.
-COMBINED_ORIGINAL_HANDS_FILE ?=
-COMBINED_LUNA_HANDS_FILE    ?=
+# ===== Shared behaviour-cloning model for multiple scripted combos =====
+# Each pinned starter is guaranteed; the environment randomly fills the rest
+# of the five-card opening hand from the main deck using the per-run seed.
+COMBINED_DEMO_RUNS             ?= 500
+COMBINED_DEMO_MAX_ATTEMPTS     ?= 2500
+COMBINED_DEMO_SEED_START       ?= 42000
+COMBINED_LUNA_DEMO_SEED_START  ?= 47000
+COMBINED_DEMO_STOP_AFTER       ?= 999
+COMBINED_REGULUS_REQUIRED_HAND ?= 96228804 86937530
+COMBINED_LUNA_REQUIRED_HAND    ?= 86937530
+
 .PHONY: combo-combined-demos
 combo-combined-demos:
-	@test -n "$(COMBINED_ORIGINAL_HANDS_FILE)" -a -n "$(COMBINED_LUNA_HANDS_FILE)" || (echo "Set both COMBINED_ORIGINAL_HANDS_FILE and COMBINED_LUNA_HANDS_FILE to JSON hand-list files."; exit 1)
-	$(MAKE) combo-demos COMBO_SPEC="$(COMBINED_ORIGINAL_SPEC)" COMBO_DATASET="$(COMBINED_ORIGINAL_DATASET)" COMBO_RUN_LOG="$(COMBINED_COMBO_DIR)/collector/fairy_tail.json" COMBO_OPENING_HANDS_FILE="$(COMBINED_ORIGINAL_HANDS_FILE)"
-	$(MAKE) combo-demos COMBO_SPEC="$(COMBINED_LUNA_SPEC)" COMBO_STOP_AFTER=15 COMBO_DATASET="$(COMBINED_LUNA_DATASET)" COMBO_RUN_LOG="$(COMBINED_COMBO_DIR)/collector/luna_weaver.json" COMBO_OPENING_HANDS_FILE="$(COMBINED_LUNA_HANDS_FILE)"
+	@mkdir -p "$(COMBINED_COMBO_DIR)/collector"
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/collect_combo_demonstrations.py \
+		--deck "$(COMBO_DECK)" \
+		--combo-spec "$(COMBINED_ORIGINAL_SPEC)" \
+		--opening-hand $(COMBINED_REGULUS_REQUIRED_HAND) \
+		--seed $(COMBINED_DEMO_SEED_START) \
+		--num-successful-runs $(COMBINED_DEMO_RUNS) \
+		--max-attempts $(COMBINED_DEMO_MAX_ATTEMPTS) \
+		--stop-after $(COMBINED_DEMO_STOP_AFTER) \
+		--output "$(COMBINED_COMBO_DIR)/collector/regulus_attempt.json" \
+		--record-demonstrations "$(COMBINED_ORIGINAL_DATASET)"
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/collect_combo_demonstrations.py \
+		--deck "$(COMBO_DECK)" \
+		--combo-spec "$(COMBINED_LUNA_SPEC)" \
+		--opening-hand $(COMBINED_LUNA_REQUIRED_HAND) \
+		--seed $(COMBINED_LUNA_DEMO_SEED_START) \
+		--num-successful-runs $(COMBINED_DEMO_RUNS) \
+		--max-attempts $(COMBINED_DEMO_MAX_ATTEMPTS) \
+		--stop-after $(COMBINED_DEMO_STOP_AFTER) \
+		--output "$(COMBINED_COMBO_DIR)/collector/luna_attempt.json" \
+		--record-demonstrations "$(COMBINED_LUNA_DATASET)"
 
 COMBINED_COMBO_DIR          ?= runs/combined_combos
 COMBINED_COMBO_DATASET      ?= $(COMBINED_COMBO_DIR)/demonstrations.npz
@@ -545,11 +572,7 @@ combo-combined-pretrain:
 		--device $(COMBO_DEVICE)
 
 combo-combined-pipeline:
-	@if [ -n "$(COMBINED_ORIGINAL_HANDS_FILE)" -a -n "$(COMBINED_LUNA_HANDS_FILE)" ]; then \
-		$(MAKE) combo-combined-demos; \
-	else \
-		echo "Using existing demonstration datasets (set both *_HANDS_FILE variables to recollect varied hands)."; \
-	fi
+	$(MAKE) combo-combined-demos
 	$(MAKE) combo-combine-datasets
 	$(MAKE) combo-combined-pretrain
 
