@@ -445,4 +445,6 @@ combo-combined-pretrain:
 		--epochs $(COMBINED_BC_EPOCHS) \
 		--device $(COMBO_DEVICE)
 
-combo-combined-pipeline: combo-combine-datasets combo-combined-pretrain
+combo-combined-pipeline:
+	$(MAKE) combo-combine-datasets
+	$(MAKE) combo-combined-pretrain
