@@ -415,3 +415,34 @@ combo-luna-weaver-finetune:
 		COMBO_DATASET="$(LUNA_WEAVER_DATASET)" \
 		COMBO_BC_CHECKPOINT="$(LUNA_WEAVER_CHECKPOINT)" \
 		COMBO_PPO_DIR="$(LUNA_WEAVER_PPO_DIR)"
+
+# ===== Shared behaviour-cloning model for multiple scripted combos =====
+COMBINED_COMBO_DIR          ?= runs/combined_combos
+COMBINED_COMBO_DATASET      ?= $(COMBINED_COMBO_DIR)/demonstrations.npz
+COMBINED_COMBO_CHECKPOINT   ?= $(COMBINED_COMBO_DIR)/behavior_cloning.pt
+COMBINED_ORIGINAL_DATASET   ?= runs/fairy_tail/demonstrations.npz
+COMBINED_LUNA_DATASET       ?= runs/fairy_tail_luna_weaver/demonstrations.npz
+COMBINED_ORIGINAL_SPEC      ?= combos/fairy_tail.json
+COMBINED_LUNA_SPEC          ?= combos/fairy_tail_luna_weaver.json
+COMBINED_ORIGINAL_WEIGHT    ?= 3
+COMBINED_BC_EPOCHS          ?= 200
+
+.PHONY: combo-combine-datasets combo-combined-pretrain combo-combined-pipeline
+
+combo-combine-datasets:
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/combine_combo_datasets.py \
+		--dataset "$(COMBINED_ORIGINAL_DATASET)" \
+		--spec "$(COMBINED_ORIGINAL_SPEC)" \
+		--repeat $(COMBINED_ORIGINAL_WEIGHT) \
+		--dataset "$(COMBINED_LUNA_DATASET)" \
+		--spec "$(COMBINED_LUNA_SPEC)" \
+		--output "$(COMBINED_COMBO_DATASET)"
+
+combo-combined-pretrain:
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.behavior_cloning \
+		--dataset "$(COMBINED_COMBO_DATASET)" \
+		--output "$(COMBINED_COMBO_CHECKPOINT)" \
+		--epochs $(COMBINED_BC_EPOCHS) \
+		--device $(COMBO_DEVICE)
+
+combo-combined-pipeline: combo-combine-datasets combo-combined-pretrain
