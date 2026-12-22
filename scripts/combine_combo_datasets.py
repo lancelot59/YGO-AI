@@ -106,7 +106,8 @@ def combine(sources):
         "combo_name": "combined",
         "combo_specs": [entry["combo_spec"] for entry in layout],
         "combo_progress_layout": layout,
-        "progress_vector_size": progress_width,\n        "route_selection_in_observation": False,
+        "progress_vector_size": progress_width,
+        "route_selection_in_observation": False,
         "num_examples": len(result["action_index"]),
         "weighting": {entry["name"]: entry["repeat"] for entry in layout},
     }
