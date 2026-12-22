@@ -438,6 +438,7 @@ combo-combine-datasets:
 		--repeat $(COMBINED_ORIGINAL_WEIGHT) \
 		--dataset "$(COMBINED_LUNA_DATASET)" \
 		--spec "$(COMBINED_LUNA_SPEC)" \
+		--repeat 1 \
 		--output "$(COMBINED_COMBO_DATASET)"
 
 combo-combined-pretrain:
