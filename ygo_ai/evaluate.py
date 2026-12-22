@@ -13,8 +13,6 @@ import torch
 from torch.distributions import Categorical
 
 from .policy import ActionScoringPolicy, PolicyObservation
-from .combos import ComboSpec, FAIRY_TAIL_SPEC
-from .combo_rewards import ComboTracker
 
 
 def _info_int(info, key):
@@ -100,7 +98,7 @@ def _trace_policy_decision(model, state, device, deterministic):
 
 def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
              device="cpu", deterministic=False, ai_player=0, max_decisions=2000,
-             trace_dir=None, opening_hand=None, combo_name=None):
+             trace_dir=None, opening_hand=None):
     from ygoenv import GameMode, OpponentMode, YGOEnv
 
     if games <= 0:
@@ -114,37 +112,14 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
     payload = torch.load(checkpoint, map_location=device, weights_only=False)
     model = ActionScoringPolicy(**payload.get("model_shapes", {})).to(device)
     model.load_state_dict(payload["model_state_dict"])
-    combo_layout = None
-    if payload.get("combo_specs"):
-        if not combo_name:
-            available = [item["name"] for item in payload["combo_specs"]]
-            raise ValueError(
-                "this checkpoint contains multiple combos; select one with "
-                f"--combo-name (available: {', '.join(available)})"
-            )
-        combo_data = next(
-            (item for item in payload["combo_specs"] if item["name"] == combo_name),
-            None,
+    # No combo route is selected externally. The checkpoint's model shape
+    # determines the input layout; autonomous checkpoints use zero-width progress.
+    progress_width = int(payload.get("model_shapes", {}).get("combo_progress_size", 0))
+    if progress_width != 0:
+        raise ValueError(
+            "checkpoint still expects route-specific combo progress; rebuild "
+            "the combined dataset and behavior-cloning checkpoint first"
         )
-        if combo_data is None:
-            raise ValueError(f"unknown combo {combo_name!r}")
-        combo_spec = ComboSpec.from_dict(combo_data)
-        combo_layout = next(
-            item for item in payload.get("combo_progress_layout", [])
-            if item["name"] == combo_name
-        )
-        progress_width = int(payload["model_shapes"]["combo_progress_size"])
-        progress_offset = int(combo_layout["progress_start"])
-    else:
-        combo_spec = (
-            ComboSpec.from_dict(payload["combo_spec"])
-            if payload.get("combo_spec")
-            else FAIRY_TAIL_SPEC
-        )
-        progress_width = combo_spec.progress_size
-        progress_offset = 0
-    if progress_offset + combo_spec.progress_size > progress_width:
-        raise ValueError("selected combo progress range exceeds checkpoint input width")
     model.eval()
 
     env = YGOEnv(
@@ -175,16 +150,9 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
             count = 0
             info = {}
             trace_steps = [] if trace_dir is not None else None
-            combo_tracker = ComboTracker(combo_spec)
             while count < max_decisions:
-                progress = np.zeros(progress_width, dtype=np.float32)
-                progress[
-                    progress_offset:progress_offset + combo_spec.progress_size
-                ] = combo_tracker.progress_vector()
                 state = PolicyObservation.from_raw(
-                    observation,
-                    combo_progress=progress,
-                    combo_progress_size=progress_width,
+                    observation, combo_progress_size=0
                 )
                 if trace_steps is not None:
                     before = _trace_snapshot(observation)
@@ -193,12 +161,9 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                     )
                 else:
                     action = model.act(state, device, deterministic=deterministic)[0]
-                from ygoenv.decoding import decode_actions
-                decoded_actions = decode_actions(state.actions)
                 observation, _, terminated, truncated, infos = env.step(
                     np.asarray([action], dtype=np.int32)
                 )
-                combo_reward = combo_tracker.score(decoded_actions, action)
                 count += 1
                 info = infos[0] if infos else {}
                 is_terminated = bool(terminated[0])
@@ -208,8 +173,6 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                         "decision": count,
                         "before": before,
                         "policy": policy_trace,
-                        "combo_progress_index": int(state.combo_progress.argmax()),
-                        "combo_reward": combo_reward,
                         "after": _trace_snapshot(observation),
                         "terminated": is_terminated,
                         "truncated": is_truncated,
@@ -234,11 +197,6 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
                 "winner_player": winner,
                 "decisions": count,
                 "win_reason": _info_int(info, "win_reason") if done else None,
-                "combo_steps_completed": combo_tracker.steps_completed,
-                "combo_completed": combo_tracker.completed,
-                "combo_wrong_actions": combo_tracker.wrong_actions,
-                "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
-                "combo_broken_attempts": combo_tracker.broken_attempts,
             })
             if trace_steps is not None:
                 trace_path = Path(trace_dir)
@@ -278,23 +236,6 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
         "incomplete": outcomes["incomplete"],
         "win_rate": outcomes["win"] / resolved if resolved else None,
         "average_decisions": float(np.mean(decisions)) if decisions else 0.0,
-        "combo_steps_completed_total": sum(
-            record["combo_steps_completed"] for record in records
-        ),
-        "average_combo_steps_completed": float(np.mean([
-            record["combo_steps_completed"] for record in records
-        ])) if records else 0.0,
-        "full_combo_completions": sum(record["combo_completed"] for record in records),
-        "combo_completion_rate": (
-            sum(record["combo_completed"] for record in records) / len(records)
-            if records else 0.0
-        ),
-        "combo_wrong_actions_total": sum(
-            record["combo_wrong_actions"] for record in records
-        ),
-        "combo_out_of_order_actions_total": sum(
-            record["combo_out_of_order_actions"] for record in records
-        ),
         "deterministic": deterministic,
         "games": records,
     }
@@ -303,7 +244,6 @@ def evaluate(checkpoint, deck, opponent_deck, *, games=100, seed_start=50000,
 def main():
     parser = argparse.ArgumentParser(description="Evaluate a trained PPO policy")
     parser.add_argument("--checkpoint", required=True)
-    parser.add_argument("--combo-name", default=None, help="combo route to evaluate in a multi-combo checkpoint")
     parser.add_argument("--deck", default="tear")
     parser.add_argument("--opponent-deck", default="garnet")
     parser.add_argument("--games", type=int, default=100)
@@ -338,7 +278,6 @@ def main():
             if args.opening_hand is not None and args.opening_hand.strip()
             else None
         ),
-        combo_name=args.combo_name,
     )
     summary = dict(result)
     summary.pop("games")
