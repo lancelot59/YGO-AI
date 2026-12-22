@@ -3,78 +3,192 @@
   "steps": [
     {
       "step": 1,
-      "description": "Normal Summon Fairy Tail - Luna and add Genia of the Ring",
+      "description": "Normal Summon Fairy Tail - Luna; use its effect to add Fairy Tail - Matchgiru",
       "act": "Summon",
+      "card": "86937530",
+      "prefer": ["19144622"],
+      "activate": ["86937530"]
+    },
+    {
+      "step": 2,
+      "description": "Special Summon Fairy Tail - Matchgiru from the hand",
+      "act": "SpSummon",
+      "card": "19144622",
+      "activate": ["19144622"]
+    },
+    {
+      "step": 3,
+      "description": "Resolve Matchgiru's trigger effect and add Fairy Tail Ball",
+      "act": "Activate",
+      "card": "19144622",
+      "prefer": ["56725612"],
+      "activate": ["19144622"]
+    },
+    {
+      "step": 4,
+      "description": "Activate Fairy Tail Ball and search Fairy Tail - Luna",
+      "act": "Activate",
+      "card": "56725612",
+      "prefer": ["86937530"],
+      "activate": ["56725612"]
+    },
+    {
+      "step": 5,
+      "description": "Xyz Summon Fairy Tail - Wiccat using Matchgiru and the first Luna",
+      "act": "SpSummon",
+      "card": "27632520",
+      "prefer_unselect": ["19144622", "86937530"]
+    },
+    {
+      "step": 6,
+      "description": "Activate Wiccat; send Once Upon a Fairy Tail and Tails of the Fairy Tails from the Deck to the GY",
+      "act": "Activate",
+      "card": "27632520",
+      "prefer": ["19326613", "82119326"],
+      "activate": ["27632520"]
+    },
+    {
+      "step": 7,
+      "description": "Resolve Once Upon a Fairy Tail's trigger and Set it",
+      "act": "Activate",
+      "card": "19326613",
+      "activate": ["19326613"]
+    },
+    {
+      "step": 8,
+      "description": "Activate Tails of the Fairy Tails in the GY, targeting Wiccat",
+      "act": "Activate",
+      "card": "82119326",
+      "prefer": ["27632520"],
+      "activate": ["82119326"]
+    },
+    {
+      "step": 9,
+      "description": "Resolve Tails' trigger effect, targeting the Luna in the GY",
+      "act": "Activate",
+      "card": "82119326",
+      "prefer": ["86937530"],
+      "activate": ["82119326"]
+    },
+    {
+      "step": 10,
+      "description": "Resolve Luna's effect and add Genia of the Ring",
+      "act": "Activate",
       "card": "86937530",
       "prefer": ["40041559"],
       "activate": ["86937530"]
     },
     {
-      "step": 3,
-      "description": "Activate Genia of the Ring",
-      "act": "Activate",
-      "card": "40041559",
-      "activate": [
-        "40041559"
-      ]
-    },
-    {
-      "step": 4,
-      "description": "Xyz Summon Fairy Tail - Wiccat using Luna and Genia",
-      "act": "SpSummon",
-      "card": "27632520",
-      "prefer": [
-        "86937530",
-        "40041559"
-      ]
-    },
-    {
-      "step": 5,
-      "description": "Activate Wiccat to send Matchgiru and Tails",
-      "act": "Activate",
-      "card": "27632520",
-      "prefer": [
-        "86937530",
-        "40041559",
-        "19144622",
-        "82119326"
-      ],
-      "activate": [
-        "27632520"
-      ]
-    },
-    {
-      "step": 6,
-      "description": "Activate Matchgiru to add Fairy Tail Ball",
-      "act": "Activate",
-      "card": "19144622",
-      "prefer": [
-        "56725612"
-      ],
-      "activate": [
-        "19144622"
-      ]
-    },
-    {
-      "step": 7,
-      "description": "Activate Fairy Tail Ball to search Luna",
-      "act": "Activate",
-      "card": "56725612",
-      "prefer": [
-        "86937530"
-      ],
-      "activate": [
-        "56725612"
-      ]
-    },
-    {
-      "step": 8,
-      "description": "Activate Tails, equip it to Matchgiru, then add Snow",
+      "step": 11,
+      "description": "Resolve Tails of the Fairy Tails and Xyz Summon Weaver of the Fairy Tails using Wiccat and Luna",
       "act": "Activate",
       "card": "82119326",
-      "prefer": [
-        "19144622"
-      ]
+      "prefer_unselect": ["27632520", "86937530"],
+      "activate": ["82119326"]
+    },
+    {
+      "step": 12,
+      "description": "Activate Weaver's effect and Special Summon Snow from the Deck",
+      "act": "Activate",
+      "card": "78021082",
+      "prefer": ["55623480"],
+      "activate": ["78021082"]
+    },
+    {
+      "step": 13,
+      "description": "Activate Genia of the Ring, targeting Weaver",
+      "act": "Activate",
+      "card": "40041559",
+      "prefer": ["78021082"],
+      "activate": ["40041559"]
+    },
+    {
+      "step": 14,
+      "description": "Xyz Summon Rilliona, the Wondrous Magistus Witch Wardrobe using Snow and Genia",
+      "act": "SpSummon",
+      "card": "75286621",
+      "prefer_unselect": ["55623480", "40041559"]
+    },
+    {
+      "step": 15,
+      "description": "Activate Rilliona; detach Snow and Special Summon Zoroa, the Magistus of Flame",
+      "act": "Activate",
+      "card": "75286621",
+      "prefer": ["55623480", "42544773"],
+      "activate": ["75286621"]
+    },
+    {
+      "step": 16,
+      "description": "Activate Zoroa, the Magistus of Flame, and equip Artemis",
+      "act": "Activate",
+      "card": "42544773",
+      "prefer": ["4026187"],
+      "activate": ["42544773"]
+    },
+    {
+      "step": 17,
+      "description": "Resolve Zoroa's trigger effect, targeting Luna",
+      "act": "Activate",
+      "card": "42544773",
+      "prefer": ["86937530"],
+      "activate": ["42544773"]
+    },
+    {
+      "step": 18,
+      "description": "Resolve Artemis' effect and add Spenta",
+      "act": "Activate",
+      "card": "4026187",
+      "prefer": ["64756282"],
+      "activate": ["4026187"]
+    },
+    {
+      "step": 19,
+      "description": "Activate Spenta and add Crowley",
+      "act": "Activate",
+      "card": "64756282",
+      "prefer": ["42141493"],
+      "activate": ["64756282"]
+    },
+    {
+      "step": 20,
+      "description": "Resolve Crowley's trigger effect and Special Summon Crowley",
+      "act": "Activate",
+      "card": "42141493",
+      "prefer": ["42141493"],
+      "activate": ["42141493"]
+    },
+    {
+      "step": 21,
+      "description": "Resolve Crowley's trigger effect and Fusion Summon Zoroa, the Magistus Verethragna using Rilliona and Crowley",
+      "act": "Activate",
+      "card": "42141493",
+      "prefer_unselect": ["75286621", "42141493"],
+      "prefer": ["37260677"],
+      "activate": ["42141493"]
+    },
+    {
+      "step": 22,
+      "description": "Special Summon Endymion, the Magistus of the Crescent using Zoroa and Luna",
+      "act": "SpSummon",
+      "card": "34755994",
+      "prefer_unselect": ["42544773", "86937530"],
+      "activate": ["34755994"]
+    },
+    {
+      "step": 23,
+      "description": "Resolve Endymion's trigger effect, targeting Crowley",
+      "act": "Activate",
+      "card": "34755994",
+      "prefer": ["42141493"],
+      "activate": ["34755994"]
+    },
+    {
+      "step": 24,
+      "description": "Activate Zoroa, the Magistus Verethragna, and target Artemis",
+      "act": "Activate",
+      "card": "37260677",
+      "prefer": ["4026187"],
+      "activate": ["37260677"]
     }
   ]
 }
