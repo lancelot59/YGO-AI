@@ -522,7 +522,11 @@ def main():
     if args.num_successful_runs is not None:
         if args.num_successful_runs <= 0:
             parser.error("--num-successful-runs must be positive")
-        max_attempts = args.max_attempts or args.num_successful_runs * 5
+        max_attempts = (
+            args.max_attempts
+            if args.max_attempts is not None
+            else args.num_successful_runs * 5
+        )
         if max_attempts <= 0:
             parser.error("--max-attempts must be positive")
     else:
@@ -577,6 +581,11 @@ def main():
             oppo_info=True,
         )
 
+        actual_opening_hand = [
+            str(card.card_id)
+            for card in get_cards(env)
+            if card.owner == "me" and card.location == "Hand"
+        ]
         log = []
         total_reward = 0.0
         completed_steps = []
@@ -593,6 +602,8 @@ def main():
                 f"SCRIPTED COMBO DEMONSTRATION seed={seed} "
                 f"(attempt {attempt_count}/{max_attempts})\n{'=' * 70}"
             )
+            print(f"Pinned opening cards: {opening_hand}")
+            print(f"Actual opening hand: {actual_opening_hand}")
             print("Initial state:")
             print(format_actions(env))
 
@@ -615,6 +626,7 @@ def main():
                 "deck": args.deck,
                 "seed": seed,
                 "opening_hand": opening_hand,
+                "actual_opening_hand": actual_opening_hand,
                 "completed_steps": completed_steps,
                 "total_reward": total_reward,
                 "success": len(completed_steps) == expected_count,
@@ -642,6 +654,7 @@ def main():
                 "deck": args.deck,
                 "seed": seed,
                 "opening_hand": opening_hand,
+                "actual_opening_hand": actual_opening_hand,
                 "completed_steps": completed_steps,
                 "total_reward": total_reward,
                 "success": False,
