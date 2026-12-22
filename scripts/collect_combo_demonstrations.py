@@ -458,6 +458,10 @@ def main():
         help="Cards forced into every opening hand (card names or IDs).",
     )
     parser.add_argument(
+        "--opening-hands-file",
+        help="JSON file containing curated opening hands; cycles through them across seeds.",
+    )
+    parser.add_argument(
         "--record-demonstrations",
         help="Optional .npz path for supervised policy examples.",
     )
@@ -583,7 +587,7 @@ def main():
             metadata={
                 "combo_spec": combo_spec.to_dict(),
                 "deck": args.deck,
-                "opening_hand": opening_hand,
+                "opening_hands": opening_hands,
                 "seeds": [args.seed + i for i in range(args.num_seeds)],
                 "successful_runs": successful_runs,
             },
