@@ -177,6 +177,11 @@ def main():
         "ambiguous_state_examples": metadata["ambiguous_state_examples"],
         "combos": metadata["combo_progress_layout"],
     }, indent=2))
+    if metadata["ambiguous_state_groups"]:
+        print(
+            "WARNING: identical policy observations have conflicting action labels. "
+            "Add more diverse opening-hand demonstrations or resolve the route choice."
+        )
 
 
 if __name__ == "__main__":
