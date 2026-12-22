@@ -152,7 +152,7 @@
       ]
     },
     {
-      "step": 14,
+      "step": 13,
       "description": "Resolve Artemis' effect and add Spenta",
       "act": "Activate",
       "card": "34755994",
@@ -164,7 +164,7 @@
       ]
     },
     {
-      "step": 15,
+      "step": 14,
       "description": "Activate Spenta and add Crowley",
       "act": "Activate",
       "card": "42544773",
@@ -176,7 +176,7 @@
       ]
     },
     {
-      "step": 18,
+      "step": 15,
       "description": "Special Summon Endymion, the Magistus of the Crescent using Zoroa and Luna",
       "act": "SpSummon",
       "card": "20714553",
@@ -185,11 +185,11 @@
         "86937530", "20714553",  "875572"
       ],
       "activate": [
-        "34755994"
+        "20714553"
       ]
     },
     {
-      "step": 20,
+      "step": 16,
       "description": "Activate Zoroa, the Magistus Verethragna, and target Artemis",
       "act": "Activate",
       "card": "37260677",
