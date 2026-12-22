@@ -503,11 +503,11 @@ def main():
         "--opening-hand",
         nargs="+",
         default=None,
-        help="Cards forced into every opening hand (card names or IDs).",
+        help="Cards pinned into the opening five; remaining slots are filled randomly (card names or IDs).",
     )
     parser.add_argument(
         "--opening-hands-file",
-        help="JSON file containing curated opening hands; cycles through them across seeds.",
+        help="JSON list of pinned-card lists; unpinned opening slots are filled randomly.",
     )
     parser.add_argument(
         "--record-demonstrations",
