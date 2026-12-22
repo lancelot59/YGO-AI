@@ -408,16 +408,52 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
         seed=seed,
     )
 
-    # Temporary targeted diagnostic for the Luna -> Weaver route.
-    # Print the complete decoded card state only after Step 8 has fully resolved.
-    if step.get("step") == 8:
-        print("\\n      CARD STATE AFTER STEP 8:")
-        for card in get_cards(env):
-            card_data = asdict(card) if is_dataclass(card) else str(card)
-            print("      " + json.dumps(card_data, ensure_ascii=False, default=str))
-
     print(f"      Reward from this step: {reward:+.3f}")
     return reward
+
+
+def print_endboard(env):
+    """Print the cards currently on the field after the scripted combo."""
+    cards = [
+        card for card in get_cards(env)
+        if card.location in ("Main Monster Zone", "Spell & Trap Zone")
+    ]
+
+    print("\\n" + "=" * 70)
+    print("FINAL ENDBOARD")
+    print("=" * 70)
+
+    for owner, label in (("me", "YOUR FIELD"), ("oppo", "OPPONENT FIELD")):
+        field_cards = [card for card in cards if card.owner == owner]
+        print(f"\\n{label} ({len(field_cards)} cards)")
+        if not field_cards:
+            print("  (empty)")
+            continue
+
+        field_cards.sort(
+            key=lambda card: (
+                card.location or "",
+                card.seq if card.seq is not None else -1,
+                card.overlay,
+            )
+        )
+        for card in field_cards:
+            zone = card.location or "Unknown zone"
+            sequence = f" #{card.seq}" if card.seq is not None else ""
+            flags = []
+            if card.overlay:
+                flags.append("overlay")
+            if card.negated:
+                flags.append("negated")
+            flag_text = f" [{', '.join(flags)}]" if flags else ""
+            stats = f"ATK {card.atk_raw} / DEF {card.def_raw}"
+            position = card.position or "unknown position"
+            print(
+                f"  {zone}{sequence}: card {card.card_id} — "
+                f"{position}, {stats}{flag_text}"
+            )
+
+    print("=" * 70)
 
 
 def snapshot(env):
@@ -556,6 +592,7 @@ def main():
             if not result["success"]:
                 raise RuntimeError("Script stopped before completing the requested combo prefix.")
 
+            print_endboard(env)
             successful_runs += 1
             print(f"\nCompleted {len(completed_steps)}/{len(COMBO)} combo actions.")
             print(f"Run log: {run_output.resolve()}")
