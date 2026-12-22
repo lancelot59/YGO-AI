@@ -90,36 +90,34 @@ specification includes the End Phase transition before Alchemic Magician's
 Super Polymerization Set effect.
 
 
-## Train one shared model for multiple routes
+## Train one autonomous model for multiple routes
 
-After collecting and evaluating the individual routes, combine their existing
-demonstration datasets and train a fresh shared policy:
+After collecting the individual demonstration datasets, combine them and train
+one policy that receives only the duel observation and legal actions:
 
 ```bash
 make combo-combined-pipeline
 ```
 
-By default this reads the original Fairy Tail and Luna -> Weaver datasets,
-assigns the original route a 3:1 example weight, and writes the combined
-dataset and new checkpoint under `runs/combined_combos/`. The combiner pads
-each route's one-hot progress vector into a separate range of one shared
-progress vector; it also remaps seed IDs so validation keeps each source game
-together. The existing individual checkpoints are not used to initialize the
-new model.
+By default this reads the original Fairy Tail and Luna -> Weaver datasets and
+keeps the existing 3:1 example weighting. The combined dataset deliberately
+replaces every route-specific progress vector with a zero-width feature. The
+route used by a scripted demonstration is therefore not exposed to the policy.
+The checkpoint is saved under `runs/combined_combos/`.
 
-To rebuild only the combined dataset or retrain it separately:
-
-```bash
-make combo-combine-datasets
-make combo-combined-pretrain
-```
-
-Evaluate each route using the shared checkpoint:
+Evaluate the autonomous policy (no `--combo-name` required):
 
 ```bash
 make combo-combined-evaluate
 ```
 
-This evaluates the two routes separately; it does not yet make the policy
-choose a route autonomously. The selected route is supplied to the evaluator
-with `--combo-name`.
+Optionally fine-tune the same route-independent policy with PPO:
+
+```bash
+make combo-combined-finetune
+```
+
+The older single-route datasets and checkpoints retain their combo-progress
+feature and can still be evaluated/trained with their matching single-route
+specification. Older multi-route checkpoints still require `--combo-name`;
+they are not autonomous checkpoints.
