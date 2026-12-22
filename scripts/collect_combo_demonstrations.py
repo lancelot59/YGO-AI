@@ -408,6 +408,14 @@ def execute_step(env, step, log, *, recorder=None, combo_index=0, seed=0):
         seed=seed,
     )
 
+    # Temporary targeted diagnostic for the Luna -> Weaver route.
+    # Print the complete decoded card state only after Step 8 has fully resolved.
+    if step.get("step") == 8:
+        print("\\n      CARD STATE AFTER STEP 8:")
+        for card in get_cards(env):
+            card_data = asdict(card) if is_dataclass(card) else str(card)
+            print("      " + json.dumps(card_data, ensure_ascii=False, default=str))
+
     print(f"      Reward from this step: {reward:+.3f}")
     return reward
 
