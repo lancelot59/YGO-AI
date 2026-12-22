@@ -635,15 +635,6 @@ class PPOTrainer:
                     for episode in batch_episodes
                 )
 
-                combo_metrics = {
-                    metric: sum(episode[metric] for episode in batch_episodes)
-                    for metric in (
-                        "combo_steps_completed",
-                        "combo_wrong_actions",
-                        "combo_out_of_order_actions",
-                        "combo_broken_attempts",
-                    )
-                }
                 reward_metrics = {
                     f"reward_{objective}": float(sum(
                         episode["reward_breakdown"].get(objective, 0.0)
@@ -670,7 +661,6 @@ class PPOTrainer:
                             for episode in batch_episodes
                         ])
                     ),
-                    **combo_metrics,
                     **reward_metrics,
                     **metrics,
                 }
