@@ -16,15 +16,21 @@ from torch import nn
 
 from .policy import ActionScoringPolicy, PolicyObservation
 from .combos import ComboSpec, FAIRY_TAIL_SPEC
-from .combo_rewards import ComboTracker
-from ygoenv.decoding import decode_actions
+from .combo_rewards import (
+    ComboTracker,
+    EndboardRewardTracker,
+    END_BOARD_REWARD_VALUES,
+)
+from ygoenv.decoding import decode_actions, decode_cards
 
 
 @dataclass
 class PPOConfig:
     learning_rate: float = 3e-4
-    gamma: float = 0#0.99
-    gae_lambda: float = 0#0.95
+    # Non-zero discounting is necessary for delayed board and duel rewards
+    # to influence the decisions that led to them.
+    gamma: float = 0.99
+    gae_lambda: float = 0.95
     clip_coef: float = 0.2
     entropy_coef: float = 0.01
     value_coef: float = 0.5
@@ -183,6 +189,7 @@ class PPOTrainer:
             "algorithm": "PPO",
             "combo_name": self.combo_spec.name,
             "combo_spec": self.combo_spec.to_dict(),
+            "reward_scheme": dict(END_BOARD_REWARD_VALUES),
             "model_state_dict": self.model.state_dict(),
             "optimizer_state_dict": self.optimizer.state_dict(),
             "config": asdict(self.config),
@@ -279,8 +286,11 @@ class PPOTrainer:
         terminal_info: dict[str, Any] = {}
         decisions = 0
 
+        # Combo progress remains an observation feature, but it no longer
+        # contributes positive or negative reward.
         combo_tracker = ComboTracker(self.combo_spec)
-        combo_reward_total = 0.0
+        endboard_tracker = EndboardRewardTracker()
+        reward_breakdown: dict[str, float] = {}
 
         self.model.eval()
 
@@ -300,7 +310,18 @@ class PPOTrainer:
             values.append(value)
             rewards.append(0.0)
 
-            # Take the action and receive the next observation.
+            # Inspect the selected action before stepping. This lets the
+            # endboard tracker associate a later Teller summon with the
+            # Super Polymerization activation that initiated it.
+            decoded_actions = decode_actions(state.actions)
+            selected_action = (
+                decoded_actions[action]
+                if 0 <= action < len(decoded_actions)
+                else None
+            )
+            combo_tracker.score(decoded_actions, action)
+            endboard_tracker.note_selected_action(selected_action)
+
             observation, _, terminated, truncated, infos = env.step(
                 np.asarray([action], dtype=np.int32)
             )
@@ -308,16 +329,47 @@ class PPOTrainer:
             decisions += 1
             terminal_info = infos[0] if infos else {}
 
-            # The combo tracker only scores open-board idle commands.
-            # Decoding preserves the action indices used by env.step().
-            decoded_actions = decode_actions(state.actions)
-            step_reward = combo_tracker.score(decoded_actions, action)
+            # Board rewards are based on the actual post-action card state,
+            # not on the action merely being attempted.
+            post_cards = decode_cards(observation["cards_"])
+            post_actions = decode_actions(observation["actions_"])
+            step_events = endboard_tracker.observe(post_cards, post_actions)
+            step_reward = float(sum(step_events.values()))
             rewards[-1] += step_reward
-            combo_reward_total += step_reward
+
+            for objective, amount in step_events.items():
+                reward_breakdown[objective] = (
+                    reward_breakdown.get(objective, 0.0) + amount
+                )
 
             if bool(terminated[0]) or bool(truncated[0]):
                 done = True
                 break
+
+        winner = (
+            _info_int(terminal_info, "winner")
+            if done
+            else None
+        )
+
+        if not done:
+            outcome = "incomplete"
+        elif winner == self.ai_player:
+            outcome = "win"
+        elif winner == 1 - self.ai_player:
+            outcome = "loss"
+        elif winner is not None:
+            outcome = "draw"
+        else:
+            outcome = "unknown"
+
+        # There is deliberately no loss penalty: losses and draws receive
+        # zero terminal reward. Only a confirmed AI win receives +2.
+        if outcome == "win" and rewards:
+            win_reward = endboard_tracker.finish(winner, self.ai_player)
+            rewards[-1] += win_reward
+            if win_reward:
+                reward_breakdown["win"] = win_reward
 
         # Bootstrap the value function if the episode hit the decision limit.
         bootstrap = 0.0
@@ -344,25 +396,6 @@ class PPOTrainer:
             terminal=done,
         )
 
-        winner = (
-            _info_int(terminal_info, "winner")
-            if done
-            else None
-        )
-
-        # Determine outcome from the engine's winner field, not from the
-        # final reward, because the final reward can now contain shaping.
-        if not done:
-            outcome = "incomplete"
-        elif winner == self.ai_player:
-            outcome = "win"
-        elif winner == 1 - self.ai_player:
-            outcome = "loss"
-        elif winner is not None:
-            outcome = "draw"
-        else:
-            outcome = "unknown"
-
         episode = {
             "states": states,
             "actions": actions,
@@ -382,7 +415,8 @@ class PPOTrainer:
             "combo_wrong_actions": combo_tracker.wrong_actions,
             "combo_out_of_order_actions": combo_tracker.out_of_order_actions,
             "combo_broken_attempts": combo_tracker.broken_attempts,
-            "combo_reward": combo_reward_total,
+            "reward_breakdown": reward_breakdown,
+            "total_reward": float(sum(rewards)),
         }
 
         return episode, observation
@@ -644,9 +678,18 @@ class PPOTrainer:
                         "combo_wrong_actions",
                         "combo_out_of_order_actions",
                         "combo_broken_attempts",
-                        "combo_reward",
                     )
                 }
+                reward_metrics = {
+                    f"reward_{objective}": float(sum(
+                        episode["reward_breakdown"].get(objective, 0.0)
+                        for episode in batch_episodes
+                    ))
+                    for objective in END_BOARD_REWARD_VALUES
+                }
+                reward_metrics["total_reward"] = float(sum(
+                    episode["total_reward"] for episode in batch_episodes
+                ))
 
                 row = {
                     "update": self.update_count,
@@ -664,6 +707,7 @@ class PPOTrainer:
                         ])
                     ),
                     **combo_metrics,
+                    **reward_metrics,
                     **metrics,
                 }
 
