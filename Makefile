@@ -344,7 +344,6 @@ combo-evaluate:
 		--games $(COMBO_EVAL_GAMES) \
 		--seed-start $(COMBO_EVAL_SEED_START) \
 		--deterministic \
-		--combo-name "$(COMBO_EVAL_NAME)" \
 		--opening-hand "$(COMBO_OPENING_HAND_CSV)" \
 		--output "$(COMBO_EVAL_OUTPUT)"
 
@@ -452,10 +451,47 @@ combo-combined-pipeline:
 	$(MAKE) combo-combine-datasets
 	$(MAKE) combo-combined-pretrain
 
-# Evaluate both routes independently against the same shared checkpoint.
+# Evaluate the shared policy once. It chooses its route from the duel state.
 COMBINED_EVAL_GAMES      ?= 100
 COMBINED_EVAL_SEED_START ?= 62000
+COMBINED_EVAL_OUTPUT     ?= $(COMBINED_COMBO_DIR)/evaluation_autonomous.json
 
 combo-combined-evaluate:
-	$(MAKE) combo-evaluate COMBO_EVAL_CHECKPOINT="$(COMBINED_COMBO_CHECKPOINT)" COMBO_EVAL_NAME="fairy_tail" COMBO_EVAL_GAMES=$(COMBINED_EVAL_GAMES) COMBO_EVAL_SEED_START=$(COMBINED_EVAL_SEED_START) COMBO_EVAL_OUTPUT="$(COMBINED_COMBO_DIR)/evaluation_fairy_tail.json"
-	$(MAKE) combo-evaluate COMBO_EVAL_CHECKPOINT="$(COMBINED_COMBO_CHECKPOINT)" COMBO_EVAL_NAME="fairy_tail_luna_weaver" COMBO_EVAL_GAMES=$(COMBINED_EVAL_GAMES) COMBO_EVAL_SEED_START=$(COMBINED_EVAL_SEED_START) COMBO_EVAL_OUTPUT="$(COMBINED_COMBO_DIR)/evaluation_luna_weaver.json"
+	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.evaluate \
+		--checkpoint "$(COMBINED_COMBO_CHECKPOINT)" \
+		--deck "$(COMBO_DECK)" \
+		--opponent-deck $(OPPONENT) \
+		--games $(COMBINED_EVAL_GAMES) \
+		--seed-start $(COMBINED_EVAL_SEED_START) \
+		--deterministic \
+		--output "$(COMBINED_EVAL_OUTPUT)"
+
+# Fine-tune the route-independent combined checkpoint with PPO.
+COMBINED_PPO_DIR    ?= $(COMBINED_COMBO_DIR)/ppo
+COMBINED_PPO_GAMES  ?= 10000
+
+.PHONY: combo-combined-finetune
+combo-combined-finetune:
+	@mkdir -p "$(COMBINED_PPO_DIR)"
+	@if [ -f "$(COMBINED_PPO_DIR)/latest.pt" ]; then \
+		echo "Resuming combined PPO fine-tuning"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck "$(COMBO_DECK)" \
+			--opponent-deck $(OPPONENT) \
+			--games $(COMBINED_PPO_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(COMBINED_PPO_DIR)" \
+			--resume "$(COMBINED_PPO_DIR)/latest.pt"; \
+	else \
+		echo "Starting combined PPO from route-independent behaviour-cloning weights"; \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) -m ygo_ai.train \
+			--deck "$(COMBO_DECK)" \
+			--opponent-deck $(OPPONENT) \
+			--games $(COMBINED_PPO_GAMES) \
+			--games-per-update $(GAMES_PER_UPDATE) \
+			--seed-start $(TRAIN_SEED) \
+			--output-dir "$(COMBINED_PPO_DIR)" \
+			--resume "$(COMBINED_COMBO_CHECKPOINT)" \
+			--resume-weights-only; \
+	fi
