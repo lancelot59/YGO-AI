@@ -454,8 +454,8 @@ def main():
     parser.add_argument(
         "--opening-hand",
         nargs="+",
-        default=OPENING_HAND,
-        help="Cards forced into the opening hand (card names or IDs).",
+        default=None,
+        help="Cards forced into every opening hand (card names or IDs).",
     )
     parser.add_argument(
         "--record-demonstrations",
@@ -467,6 +467,17 @@ def main():
         parser.error("--num-seeds must be positive")
     if args.stop_after <= 0:
         parser.error("--stop-after must be positive")
+
+    if args.opening_hands_file and args.opening_hand:
+        parser.error("use either --opening-hand or --opening-hands-file, not both")
+    if args.opening_hands_file:
+        opening_hands = json.loads(Path(args.opening_hands_file).read_text(encoding="utf-8"))
+        if not isinstance(opening_hands, list) or not opening_hands:
+            parser.error("--opening-hands-file must contain a non-empty JSON list")
+        if any(not isinstance(hand, list) or not hand or len(hand) > 5 for hand in opening_hands):
+            parser.error("each opening hand must be a non-empty list of at most five cards")
+    else:
+        opening_hands = [args.opening_hand or OPENING_HAND]
 
     global COMBO
     combo_spec = ComboSpec.from_file(args.combo_spec)
@@ -483,13 +494,14 @@ def main():
 
     for run_index in range(args.num_seeds):
         seed = args.seed + run_index
+        opening_hand = opening_hands[run_index % len(opening_hands)]
         env = YGOEnv(
             mode=GameMode.BOARD_SETUP,
             deck=args.deck,
             num_envs=1,
             seed_mode="full_det",
             base_seed=seed,
-            opening_hand=args.opening_hand,
+            opening_hand=opening_hand,
             reward_mode="duel",
             episode_done_mode="turn",
             oppo_info=True,
@@ -527,7 +539,7 @@ def main():
                 "combo": combo_spec.name,
                 "deck": args.deck,
                 "seed": seed,
-                "opening_hand": args.opening_hand,
+                "opening_hand": opening_hand,
                 "completed_steps": completed_steps,
                 "total_reward": total_reward,
                 "success": len(completed_steps) == expected_count,
@@ -549,7 +561,7 @@ def main():
                 "combo": combo_spec.name,
                 "deck": args.deck,
                 "seed": seed,
-                "opening_hand": args.opening_hand,
+                "opening_hand": opening_hand,
                 "completed_steps": completed_steps,
                 "total_reward": total_reward,
                 "success": False,
@@ -571,7 +583,7 @@ def main():
             metadata={
                 "combo_spec": combo_spec.to_dict(),
                 "deck": args.deck,
-                "opening_hand": args.opening_hand,
+                "opening_hand": opening_hand,
                 "seeds": [args.seed + i for i in range(args.num_seeds)],
                 "successful_runs": successful_runs,
             },
