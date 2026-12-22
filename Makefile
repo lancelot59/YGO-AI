@@ -285,6 +285,7 @@ run: custom-training eval-traces format-script zip
 COMBO_SPEC             ?= combos/fairy_tail.json
 COMBO_DECK             ?= magistus fairy tail
 COMBO_OPENING_HAND     ?= 96228804 86937530 25311006 24224830 94145021
+COMBO_OPENING_HANDS_FILE ?=
 COMBO_DEMO_SEEDS       ?= 32
 COMBO_DEMO_SEED_START  ?= 42000
 COMBO_DATASET          ?= runs/fairy_tail/demonstrations.npz
@@ -305,15 +306,21 @@ COMBO_DEVICE           ?= cpu
 # Stage 1: execute the combo with a scripted resolver and record the policy's
 # exact observation/action labels at every decision, including resolver prompts.
 combo-demos:
-	PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/collect_combo_demonstrations.py \
-		--deck "$(COMBO_DECK)" \
-		--combo-spec "$(COMBO_SPEC)" \
-		--opening-hand $(COMBO_OPENING_HAND) \
-		--seed $(COMBO_DEMO_SEED_START) \
-		--num-seeds $(COMBO_DEMO_SEEDS) \
-		--stop-after $(COMBO_STOP_AFTER) \
-		--output "$(COMBO_RUN_LOG)" \
-		--record-demonstrations "$(COMBO_DATASET)"
+	@if [ -n "$(COMBO_OPENING_HANDS_FILE)" ]; then \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/collect_combo_demonstrations.py \
+			--deck "$(COMBO_DECK)" --combo-spec "$(COMBO_SPEC)" \
+			--opening-hands-file "$(COMBO_OPENING_HANDS_FILE)" \
+			--seed $(COMBO_DEMO_SEED_START) --num-seeds $(COMBO_DEMO_SEEDS) \
+			--stop-after $(COMBO_STOP_AFTER) --output "$(COMBO_RUN_LOG)" \
+			--record-demonstrations "$(COMBO_DATASET)"; \
+	else \
+		PYTHONPATH="$(YGO_PYTHONPATH)" $(PYTHON) scripts/collect_combo_demonstrations.py \
+			--deck "$(COMBO_DECK)" --combo-spec "$(COMBO_SPEC)" \
+			--opening-hand $(COMBO_OPENING_HAND) \
+			--seed $(COMBO_DEMO_SEED_START) --num-seeds $(COMBO_DEMO_SEEDS) \
+			--stop-after $(COMBO_STOP_AFTER) --output "$(COMBO_RUN_LOG)" \
+			--record-demonstrations "$(COMBO_DATASET)"; \
+	fi
 
 # Stage 2: supervised pretraining. Early stopping selects the best validation
 # checkpoint instead of blindly running every epoch.
@@ -417,6 +424,15 @@ combo-luna-weaver-finetune:
 		COMBO_PPO_DIR="$(LUNA_WEAVER_PPO_DIR)"
 
 # ===== Shared behaviour-cloning model for multiple scripted combos =====
+# Optional: collect fresh route demonstrations from curated, varied hands.
+COMBINED_ORIGINAL_HANDS_FILE ?=
+COMBINED_LUNA_HANDS_FILE    ?=
+.PHONY: combo-combined-demos
+combo-combined-demos:
+	@test -n "$(COMBINED_ORIGINAL_HANDS_FILE)" -a -n "$(COMBINED_LUNA_HANDS_FILE)" || (echo "Set both COMBINED_ORIGINAL_HANDS_FILE and COMBINED_LUNA_HANDS_FILE to JSON hand-list files."; exit 1)
+	$(MAKE) combo-demos COMBO_SPEC="$(COMBINED_ORIGINAL_SPEC)" COMBO_DATASET="$(COMBINED_ORIGINAL_DATASET)" COMBO_RUN_LOG="$(COMBINED_COMBO_DIR)/collector/fairy_tail.json" COMBO_OPENING_HANDS_FILE="$(COMBINED_ORIGINAL_HANDS_FILE)"
+	$(MAKE) combo-demos COMBO_SPEC="$(COMBINED_LUNA_SPEC)" COMBO_STOP_AFTER=15 COMBO_DATASET="$(COMBINED_LUNA_DATASET)" COMBO_RUN_LOG="$(COMBINED_COMBO_DIR)/collector/luna_weaver.json" COMBO_OPENING_HANDS_FILE="$(COMBINED_LUNA_HANDS_FILE)"
+
 COMBINED_COMBO_DIR          ?= runs/combined_combos
 COMBINED_COMBO_DATASET      ?= $(COMBINED_COMBO_DIR)/demonstrations.npz
 COMBINED_COMBO_CHECKPOINT   ?= $(COMBINED_COMBO_DIR)/behavior_cloning.pt
