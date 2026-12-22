@@ -92,18 +92,52 @@ Super Polymerization Set effect.
 
 ## Train one autonomous model for multiple routes
 
-After collecting the individual demonstration datasets, combine them and train
-one policy that receives only the duel observation and legal actions:
+The shared model must learn from route-independent observations. The combiner
+therefore removes each demonstration's route-specific progress vector. It also
+reports exact observation states that have conflicting action labels; these
+are especially likely when the same opening hand is scripted down two
+different routes.
+
+For useful autonomous route selection, demonstrations should cover opening
+hands where each route is available, and hands where only one route is
+available. Curated hand-list files are supported by the collector. Each file
+is a JSON array of opening-hand arrays, for example:
+
+```json
+[
+  ["96228804", "86937530", "25311006", "24224830", "94145021"],
+  ["96228804", "86937530", "25311006", "94145021", "another-card-id"]
+]
+```
+
+Every listed hand must successfully execute the entire scripted route. The
+collector cycles through the hands as it runs its seeds.
+
+Set `COMBINED_ORIGINAL_HANDS_FILE` and `COMBINED_LUNA_HANDS_FILE` to the
+corresponding curated JSON files to regenerate both source datasets as part of
+the pipeline:
+
+```bash
+make combo-combined-pipeline \
+  COMBINED_ORIGINAL_HANDS_FILE=combos/fairy_tail_hands.json \
+  COMBINED_LUNA_HANDS_FILE=combos/luna_weaver_hands.json
+```
+
+If those variables are omitted, the pipeline uses the existing demonstration
+datasets. The current default datasets were collected with fixed opening
+hands, so treat the combiner's ambiguous-state warning as important: a model
+cannot infer a preferred route from an observation that is identical in both
+demonstrations.
+
+The combined pipeline then trains a fresh route-independent policy:
 
 ```bash
 make combo-combined-pipeline
 ```
 
-By default this reads the original Fairy Tail and Luna -> Weaver datasets and
-keeps the existing 3:1 example weighting. The combined dataset deliberately
-replaces every route-specific progress vector with a zero-width feature. The
-route used by a scripted demonstration is therefore not exposed to the policy.
-The checkpoint is saved under `runs/combined_combos/`.
+By default the original Fairy Tail examples retain their 3:1 weighting over
+Luna -> Weaver. The combined checkpoint is saved under
+`runs/combined_combos/`.
 
 Evaluate the autonomous policy (no `--combo-name` required):
 
@@ -117,7 +151,6 @@ Optionally fine-tune the same route-independent policy with PPO:
 make combo-combined-finetune
 ```
 
-The older single-route datasets and checkpoints retain their combo-progress
-feature and can still be evaluated/trained with their matching single-route
-specification. Older multi-route checkpoints still require `--combo-name`;
-they are not autonomous checkpoints.
+Older single-route datasets and checkpoints retain their combo-progress
+feature. Older multi-route checkpoints still require `--combo-name`; they
+are not autonomous checkpoints.
