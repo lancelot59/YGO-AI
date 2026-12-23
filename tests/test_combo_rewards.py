@@ -86,7 +86,7 @@ def test_endboard_rewards_are_awarded_from_actual_board_state_once():
     events = tracker.observe(cards, [])
     expected = {
         "verethragna": 0.1,
-        "savage": 0.1,
+        "savage": 0.2,
         "weaver": 0.1,
         "teller": 0.01,
         "ball": 0.05,
@@ -129,7 +129,7 @@ def test_super_poly_prince_to_teller_bonus_requires_the_teller_trigger_signal():
     events = tracker.observe([teller], [teller_trigger])
     assert events == {
         "teller": END_BOARD_REWARD_VALUES["teller"],
-        "super_poly_prince_to_teller": 1.0,
+        "super_poly_prince_to_teller": 3.0,
     }
     assert not tracker.super_poly_pending
 
@@ -168,3 +168,50 @@ def test_win_reward_is_two_and_loss_or_draw_has_no_penalty():
 
     draw = EndboardRewardTracker()
     assert draw.finish(winner=None, ai_player=0) == 0.0
+
+
+
+def test_boss_leaving_field_is_penalized_once_per_departure():
+    tracker = EndboardRewardTracker()
+    bosses = [
+        card(CARD_IDS["verethragna"], "Main Monster Zone"),
+        card(CARD_IDS["savage"], "Main Monster Zone"),
+        card(CARD_IDS["weaver"], "Main Monster Zone"),
+        card(CARD_IDS["teller"], "Main Monster Zone"),
+    ]
+
+    # Establish the baseline while all four bosses are present.
+    assert tracker.observe(bosses, []) == {}
+
+    # Removing Savage and Teller from the field triggers their penalties.
+    remaining = [
+        card(CARD_IDS["verethragna"], "Main Monster Zone"),
+        card(CARD_IDS["weaver"], "Main Monster Zone"),
+    ]
+    assert tracker.observe(remaining, []) == {
+        "savage_leaves_field": -0.05,
+        "teller_leaves_field": -0.05,
+    }
+
+    # No repeated penalty while they remain absent.
+    assert tracker.observe(remaining, []) == {}
+
+
+def test_set_summon_penalty_only_applies_to_face_down_monster_set():
+    tracker = EndboardRewardTracker()
+
+    monster_set = action("MSet", "12345678")
+    assert tracker.note_selected_action(monster_set) == {"set_summon": -1.0}
+
+    spell_trap_set = action("Set", "87654321")
+    assert tracker.note_selected_action(spell_trap_set) == {}
+
+
+def test_updated_reward_values_are_used():
+    assert END_BOARD_REWARD_VALUES["savage"] == 0.2
+    assert END_BOARD_REWARD_VALUES["super_poly_prince_to_teller"] == 3.0
+    assert END_BOARD_REWARD_VALUES["verethragna_leaves_field"] == -0.05
+    assert END_BOARD_REWARD_VALUES["savage_leaves_field"] == -0.05
+    assert END_BOARD_REWARD_VALUES["weaver_leaves_field"] == -0.05
+    assert END_BOARD_REWARD_VALUES["teller_leaves_field"] == -0.05
+    assert END_BOARD_REWARD_VALUES["set_summon"] == -1.0
