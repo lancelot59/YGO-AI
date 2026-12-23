@@ -309,7 +309,10 @@ class PPOTrainer:
             )
             if combo_tracker:
                 combo_tracker.score(decoded_actions, action)
-            endboard_tracker.note_selected_action(selected_action)
+            selected_action_events = endboard_tracker.note_selected_action(selected_action)
+            for objective, amount in selected_action_events.items():
+                rewards[-1] += amount
+                reward_breakdown[objective] = reward_breakdown.get(objective, 0.0) + amount
 
             observation, _, terminated, truncated, infos = env.step(
                 np.asarray([action], dtype=np.int32)
