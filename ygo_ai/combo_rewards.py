@@ -26,15 +26,20 @@ CARD_IDS = {
 
 END_BOARD_REWARD_VALUES = {
     "verethragna": 0.1,
-    "savage": 0.1,
+    "savage": 0.2,
     "weaver": 0.1,
     "teller": 0.01,
     "ball": 0.05,
     "luna": 0.01,
     "snow_in_gy": 0.01,
     "super_poly_set": 0.1,
-    "super_poly_prince_to_teller": 1.0,
+    "super_poly_prince_to_teller": 3.0,
     "win": 2.0,
+    "verethragna_leaves_field": -0.05,
+    "savage_leaves_field": -0.05,
+    "weaver_leaves_field": -0.05,
+    "teller_leaves_field": -0.05,
+    "set_summon": -1.0,
 }
 
 MONSTER_ZONE = "Main Monster Zone"
@@ -177,17 +182,28 @@ class EndboardRewardTracker:
     def __init__(self) -> None:
         self.awarded: set[str] = set()
         self.super_poly_pending = False
+        self.previous_field_presence: dict[str, bool] | None = None
 
-    def note_selected_action(self, action: Any | None) -> None:
-        """Remember a Super Polymerization activation until its chain resolves."""
+    def note_selected_action(self, action: Any | None) -> dict[str, float]:
+        """Record action penalties and remember Super Polymerization activation."""
         if action is None:
-            return
-        if (
-            getattr(action, "msg_name", None) == "SELECT_IDLECMD"
-            and getattr(action, "act_name", None) == "Activate"
-            and _card_id(action) == CARD_IDS["super_poly"]
-        ):
-            self.super_poly_pending = True
+            return {}
+
+        events: dict[str, float] = {}
+        if getattr(action, "msg_name", None) == "SELECT_IDLECMD":
+            act_name = str(getattr(action, "act_name", "")).strip().lower()
+            # ygo-env distinguishes a face-down monster summon (MSet) from
+            # setting a Spell/Trap (Set). Only penalize the former.
+            if act_name in {"mset", "setmonster", "monster set", "summon face-down defense"}:
+                events["set_summon"] = END_BOARD_REWARD_VALUES["set_summon"]
+
+            if (
+                getattr(action, "act_name", None) == "Activate"
+                and _card_id(action) == CARD_IDS["super_poly"]
+            ):
+                self.super_poly_pending = True
+
+        return events
 
     def _award(self, objective: str, events: dict[str, float]) -> None:
         if objective in self.awarded:
@@ -223,6 +239,25 @@ class EndboardRewardTracker:
     ) -> dict[str, float]:
         """Inspect the post-action state and return newly earned rewards."""
         events: dict[str, float] = {}
+
+        # Penalize the loss of established boss monsters. Track field presence
+        # rather than face-up status so flipping a monster face-down is not
+        # mistaken for it leaving the field.
+        tracked_bosses = ("verethragna", "savage", "weaver", "teller")
+        current_field_presence = {
+            objective: self._has_our_card(
+                cards,
+                CARD_IDS[objective],
+                location=MONSTER_ZONE,
+            )
+            for objective in tracked_bosses
+        }
+        if self.previous_field_presence is not None:
+            for objective in tracked_bosses:
+                if self.previous_field_presence[objective] and not current_field_presence[objective]:
+                    penalty_key = f"{objective}_leaves_field"
+                    events[penalty_key] = END_BOARD_REWARD_VALUES[penalty_key]
+        self.previous_field_presence = current_field_presence
 
         for objective in (
             "verethragna",
